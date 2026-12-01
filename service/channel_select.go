@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -10,6 +11,15 @@ import (
 	"github.com/QuantumNous/new-api/pkg/sleeppool"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/gin-gonic/gin"
+)
+
+// 以下变量仅用于测试注入，生产环境始终指向真实实现。
+// 这样可以在不依赖数据库/渠道缓存的前提下，对 auto 分组的渠道选择逻辑做单元测试。
+var (
+	getSatisfiedChannelCandidatesFn = model.GetSatisfiedChannelCandidates
+	getOverloadSleepExcludedFn      = GetOverloadSleepExcludedChannels
+	getUserAutoGroupFn              = GetUserAutoGroup
+	cacheGetChannelFn               = model.CacheGetChannel
 )
 
 type RetryParam struct {
@@ -104,7 +114,7 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 		if len(setting.GetAutoGroups()) == 0 {
 			return nil, selectGroup, errors.New("auto groups is not enabled")
 		}
-		autoGroups := GetUserAutoGroup(userGroup)
+		autoGroups := getUserAutoGroupFn(userGroup)
 
 		// startGroupIndex: the group index to start searching from
 		// startGroupIndex: 开始搜索的分组索引
@@ -116,6 +126,15 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 				startGroupIndex = idx
 			}
 		}
+
+		// 「组内全部休眠」时的兜底渠道。auto 分组下不能一遇到某组全休眠就直接用它，
+		// 否则当该组只有一个（休眠中的）渠道时，会反复请求这个休眠渠道，
+		// 而错过后续分组里健康的渠道。正确做法是先记为最后手段、继续尝试后续分组，
+		// 只有所有分组都全休眠时才真正使用它。
+		var fallbackChannel *model.Channel
+		var fallbackGroup string
+		var fallbackIndex int
+		hasFallback := false
 
 		for i := startGroupIndex; i < len(autoGroups); i++ {
 			autoGroup := autoGroups[i]
@@ -129,16 +148,30 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			}
 			logger.LogDebug(param.Ctx, "Auto selecting group: %s, priorityRetry: %d", autoGroup, priorityRetry)
 
+			var groupAllSleeping bool
 			if sleepPoolActive {
 				// auto 分组的语义是「本分组取不到渠道就换下一个分组」，
 				// 因此这里的错误与原逻辑一致地吞掉，只记 debug 日志，继续尝试下一个分组。
-				channel, err = selectChannelSkippingSleeping(param, autoGroup, priorityRetry)
-				if err != nil {
-					logger.LogDebug(param.Ctx, "Select channel skipping overload sleeping failed in group %s: %s", autoGroup, err.Error())
+				var selectErr error
+				channel, groupAllSleeping, selectErr = selectChannelSkippingSleeping(param, autoGroup, priorityRetry)
+				if selectErr != nil {
+					logger.LogDebug(param.Ctx, "Select channel skipping overload sleeping failed in group %s: %s", autoGroup, selectErr.Error())
 					channel = nil
+					groupAllSleeping = false
 				}
 			} else {
 				channel, _ = model.GetRandomSatisfiedChannel(autoGroup, param.ModelName, priorityRetry)
+			}
+			if channel != nil && groupAllSleeping {
+				// 本组该模型的渠道全部处于休眠：先记为兜底选项，继续尝试下一个分组。
+				if !hasFallback {
+					fallbackChannel = channel
+					fallbackGroup = autoGroup
+					fallbackIndex = i
+					hasFallback = true
+				}
+				logger.LogDebug(param.Ctx, "All channels of model %s in group %s are sleeping, trying next group", param.ModelName, autoGroup)
+				channel = nil
 			}
 			if channel == nil {
 				// Current group has no available channel for this model, try next group
@@ -154,6 +187,8 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			}
 			common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroup, autoGroup)
 			selectGroup = autoGroup
+			// 拿到了健康渠道，清除可能由历史重试留下的「全部休眠」标记。
+			param.AllChannelsSleeping = false
 			logger.LogDebug(param.Ctx, "Auto selected group: %s", autoGroup)
 
 			// Prepare state for next retry
@@ -185,9 +220,29 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			}
 			break
 		}
+
+		// 所有分组都试完了仍没有健康渠道 → 才使用「组内全部休眠」的兜底渠道，
+		// 兑现「不能一个渠道都不请求」。此时标记 AllChannelsSleeping，
+		// 供备用模型兜底与日志记录使用。
+		if channel == nil && hasFallback {
+			channel = fallbackChannel
+			selectGroup = fallbackGroup
+			param.AllChannelsSleeping = true
+			SetOverloadSleepAllSleeping(param.Ctx, param.ModelName)
+			common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroup, fallbackGroup)
+			common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex, fallbackIndex)
+			logger.LogInfo(param.Ctx, fmt.Sprintf(
+				"过载休眠池：模型 %s 的所有 auto 分组渠道均在休眠，兜底使用分组 %s 的渠道 #%d",
+				param.ModelName, fallbackGroup, fallbackChannel.Id))
+		}
 	} else {
 		if sleepPoolActive {
-			channel, err = selectChannelSkippingSleeping(param, param.TokenGroup, param.GetRetry())
+			var allSleeping bool
+			channel, allSleeping, err = selectChannelSkippingSleeping(param, param.TokenGroup, param.GetRetry())
+			if err == nil && allSleeping {
+				param.AllChannelsSleeping = true
+				SetOverloadSleepAllSleeping(param.Ctx, param.ModelName)
+			}
 			if err != nil {
 				return nil, param.TokenGroup, err
 			}
@@ -208,11 +263,12 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 //
 // 性能说明：休眠条目是「一个 (模型, 渠道) 一个 key」，无法凭模型名枚举，
 // 所以这里先用内存缓存取候选渠道，再对候选渠道做一次 MGET，固定 1 次 Redis 往返。
-func selectChannelSkippingSleeping(param *RetryParam, group string, retry int) (*model.Channel, error) {
-	candidates := model.GetSatisfiedChannelCandidates(group, param.ModelName)
+func selectChannelSkippingSleeping(param *RetryParam, group string, retry int) (*model.Channel, bool, error) {
+	candidates := getSatisfiedChannelCandidatesFn(group, param.ModelName)
 	if len(candidates) == 0 {
 		// 缓存/数据库都没有渠道时，回落到原有逻辑（保持错误语义一致）
-		return model.GetRandomSatisfiedChannel(group, param.ModelName, retry)
+		channel, err := model.GetRandomSatisfiedChannel(group, param.ModelName, retry)
+		return channel, false, err
 	}
 
 	// 只查「当前分组该模型的候选渠道」，避免 SCAN。
@@ -220,24 +276,25 @@ func selectChannelSkippingSleeping(param *RetryParam, group string, retry int) (
 	for _, candidate := range candidates {
 		candidateIds = append(candidateIds, candidate.ChannelId)
 	}
-	sleeping := GetOverloadSleepExcludedChannels(param.ModelName, candidateIds)
+	sleeping := getOverloadSleepExcludedFn(param.ModelName, candidateIds)
 
 	excluded := make(map[int]struct{}, len(sleeping))
 	for channelId := range sleeping {
 		excluded[channelId] = struct{}{}
 	}
 
-	result, err := model.SelectChannelAvoidingExcluded(candidates, retry, excluded)
-	if err != nil {
-		return nil, err
+	plan := model.PlanChannelAvoidingExcluded(candidates, retry, excluded)
+	if plan == nil || plan.ChannelId <= 0 {
+		return nil, false, errors.New("no available channel after skipping overload sleeping channels")
 	}
-	if result == nil || result.Channel == nil {
-		return nil, errors.New("no available channel after skipping overload sleeping channels")
+	channel, err := cacheGetChannelFn(plan.ChannelId)
+	if err != nil || channel == nil {
+		return nil, false, fmt.Errorf("load channel #%d failed: %v", plan.ChannelId, err)
 	}
 
-	if len(result.SkippedChannelIds) > 0 {
-		skipped := make(map[int]*sleeppool.Entry, len(result.SkippedChannelIds))
-		for _, channelId := range result.SkippedChannelIds {
+	if len(plan.SkippedChannelIds) > 0 {
+		skipped := make(map[int]*sleeppool.Entry, len(plan.SkippedChannelIds))
+		for _, channelId := range plan.SkippedChannelIds {
 			if entry, ok := sleeping[channelId]; ok {
 				skipped[channelId] = entry
 				continue
@@ -246,9 +303,7 @@ func selectChannelSkippingSleeping(param *RetryParam, group string, retry int) (
 		}
 		RecordOverloadSleepSkip(param.Ctx, param.ModelName, group, skipped)
 	}
-	if result.AllSleeping {
-		SetOverloadSleepAllSleeping(param.Ctx, param.ModelName)
-		param.AllChannelsSleeping = true
-	}
-	return result.Channel, nil
+	// 是否「本组全休眠」交由调用方决定如何处理：
+	// auto 分组需要先跳过本组、继续尝试后续分组，只有全部组都休眠时才使用兜底渠道。
+	return channel, plan.AllSleeping, nil
 }

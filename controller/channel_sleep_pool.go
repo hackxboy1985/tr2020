@@ -87,11 +87,10 @@ func GetChannelSleepPool(c *gin.Context) {
 	modelFallback := make(map[string]*SleepPoolNextChannel)
 
 	for modelName, modelEntries := range entriesByModel {
-		groups := collectEntryGroups(modelEntries)
-		if len(groups) == 0 {
-			// 条目里没有分组信息（例如写入时分组为空），退回按模型反查分组
-			groups = model.GetModelGroups(modelName)
-		}
+		// 计算「跳过后将走的渠道」必须覆盖该模型的**全部分组**，不能只看
+		// 休眠条目里出现的分组：auto 分组下某组全休眠时，请求会继续尝试后续分组，
+		// 若这里只统计条目所在分组，就会错误地显示「无可选渠道」。
+		groups := mergeGroups(collectEntryGroups(modelEntries), model.GetModelGroups(modelName))
 		sleepingIds := make(map[int]struct{}, len(modelEntries))
 		for _, entry := range modelEntries {
 			sleepingIds[entry.ChannelId] = struct{}{}
@@ -156,6 +155,26 @@ func collectEntryGroups(entries []*sleeppool.Entry) []string {
 	}
 	sort.Strings(groups)
 	return groups
+}
+
+// mergeGroups 合并并去重、排序分组列表。
+func mergeGroups(lists ...[]string) []string {
+	seen := make(map[string]struct{})
+	merged := make([]string, 0, 8)
+	for _, list := range lists {
+		for _, group := range list {
+			if group == "" {
+				continue
+			}
+			if _, ok := seen[group]; ok {
+				continue
+			}
+			seen[group] = struct{}{}
+			merged = append(merged, group)
+		}
+	}
+	sort.Strings(merged)
+	return merged
 }
 
 // computeModelNextChannels 计算某模型在给定分组下、跳过休眠渠道后会走到的候选渠道。

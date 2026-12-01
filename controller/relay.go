@@ -36,6 +36,14 @@ import (
 // channelTestHistoryThrottle 限制每个渠道写入测试历史的频率（30秒内最多写一次）
 var channelTestHistoryThrottle sync.Map // map[int]int64: channelId -> lastWriteUnixSec
 
+// 以下变量仅用于测试注入，生产环境始终指向真实实现。
+// 目的是能够在不依赖数据库/渠道缓存的前提下，覆盖「备用模型兜底是否被触发」的分支。
+var (
+	getSatisfiedChannelCandidatesFn      = model.GetSatisfiedChannelCandidates
+	selectChannelAvoidingExcludedFn      = model.SelectChannelAvoidingExcluded
+	filterChannelsCausingFallbackCycleFn = service.FilterChannelsCausingFallbackCycle
+)
+
 // shouldWriteChannelTestHistory 判断是否应该写入测试历史（30秒内每渠道最多写一次）
 func shouldWriteChannelTestHistory(channelId int) bool {
 	now := time.Now().Unix()
@@ -396,12 +404,12 @@ func tryFallbackModel(
 		allSkipped  []string
 	)
 	for _, group := range searchGroups {
-		candidates := model.GetSatisfiedChannelCandidates(group, fallbackModel)
+		candidates := getSatisfiedChannelCandidatesFn(group, fallbackModel)
 		if len(candidates) == 0 {
 			continue
 		}
 		// 剔除「会把备用模型映射回原模型」的渠道，避免死循环
-		groupKept, skipped := service.FilterChannelsCausingFallbackCycle(c, candidates, originModel, fallbackModel)
+		groupKept, skipped := filterChannelsCausingFallbackCycleFn(c, candidates, originModel, fallbackModel)
 		allSkipped = append(allSkipped, skipped...)
 		if len(groupKept) == 0 {
 			continue
@@ -416,7 +424,7 @@ func tryFallbackModel(
 		for channelId := range sleeping {
 			exclude[channelId] = struct{}{}
 		}
-		selected, selectErr := model.SelectChannelAvoidingExcluded(groupKept, retryParam.GetRetry(), exclude)
+		selected, selectErr := selectChannelAvoidingExcludedFn(groupKept, retryParam.GetRetry(), exclude)
 		if selectErr != nil || selected == nil || selected.Channel == nil {
 			continue
 		}
