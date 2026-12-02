@@ -26,7 +26,7 @@ func markSleepingForTest(t *testing.T, modelName string, channelId int) {
 	require.NoError(t, sleeppool.Mark(sleeppool.Entry{
 		ModelName: modelName,
 		ChannelId: channelId,
-	}, 2))
+	}, 120))
 }
 
 // installFallbackStubs 让备用模型「有可用渠道」，这样才能真正走到切换成功分支；

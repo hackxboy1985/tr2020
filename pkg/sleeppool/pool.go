@@ -145,21 +145,20 @@ func parseKey(key string) (modelName string, channelId int, ok bool) {
 }
 
 // Mark 将「模型 + 渠道」放入休眠池（或续期）。
-// sleepMinutes <= 0 时使用配置中的休眠分钟数。
-func Mark(entry Entry, sleepMinutes int) error {
+// sleepSeconds <= 0 时使用配置中的休眠秒数。
+func Mark(entry Entry, sleepSeconds int) error {
 	if !Available() {
 		return ErrRedisUnavailable
 	}
 	if entry.ModelName == "" || entry.ChannelId <= 0 {
 		return errors.New("invalid sleep pool entry: model_name or channel_id is empty")
 	}
-	if sleepMinutes <= 0 {
-		sleepMinutes = operation_setting.GetOverloadSleepMinutes()
+	if sleepSeconds <= 0 {
+		sleepSeconds = operation_setting.GetOverloadSleepSeconds()
 	}
 	now := nowFunc()
-	sleepSeconds := int64(sleepMinutes) * 60
-	// 始终按「从现在起再睡 N 分钟」续期
-	entry.SleepUntil = now + sleepSeconds
+	// 始终按「从现在起再睡 N 秒」续期
+	entry.SleepUntil = now + int64(sleepSeconds)
 	entry.UpdatedAt = now
 	if entry.CreatedAt == 0 {
 		entry.CreatedAt = now

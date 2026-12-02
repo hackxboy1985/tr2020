@@ -20,7 +20,7 @@
 | 配置键 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `overload_sleep_setting.enabled` | bool | false | 总开关 |
-| `overload_sleep_setting.sleep_minutes` | int | 2 | 休眠分钟 |
+| `overload_sleep_setting.sleep_seconds` | int | 120 | 休眠秒数 |
 | `overload_sleep_setting.status_codes` | string | "429,503" | 过载状态码 |
 | `overload_sleep_setting.fallback_models` | string | "" | 备用模型，每行 `原模型=备用模型` |
 

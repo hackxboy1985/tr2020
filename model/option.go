@@ -197,6 +197,41 @@ func loadOptionsFromDatabase() {
 			common.SysLog("failed to update option map: " + err.Error())
 		}
 	}
+	migrateLegacyOverloadSleepMinutesOption()
+}
+
+// migrateLegacyOverloadSleepMinutesOption 兼容旧配置键：
+// 过载休眠时长由「分钟」改为「秒」后，旧的 overload_sleep_setting.sleep_minutes
+// 不会再被配置管理器识别。若数据库里只有旧键，这里按「分钟 × 60」换算成新键，
+// 避免管理员之前设置的时长被重置为默认值。换算结果只写入内存 OptionMap，
+// 不修改数据库；管理员下次保存配置时会自然写成新键。
+func migrateLegacyOverloadSleepMinutesOption() {
+	const (
+		legacyKey = "overload_sleep_setting.sleep_minutes"
+		newKey    = "overload_sleep_setting.sleep_seconds"
+	)
+	common.OptionMapRWMutex.Lock()
+	defer common.OptionMapRWMutex.Unlock()
+	if common.OptionMap == nil {
+		return
+	}
+	if _, ok := common.OptionMap[newKey]; ok {
+		// 已有新键：旧键仅为历史残留，直接从内存移除，避免 /api/option/ 继续返回它
+		delete(common.OptionMap, legacyKey)
+		return
+	}
+	legacyValue, ok := common.OptionMap[legacyKey]
+	if !ok {
+		return
+	}
+	minutes, err := strconv.Atoi(strings.TrimSpace(legacyValue))
+	if err != nil || minutes <= 0 {
+		delete(common.OptionMap, legacyKey)
+		return
+	}
+	common.OptionMap[newKey] = strconv.Itoa(minutes * 60)
+	// 旧键不再使用，从内存移除，避免 /api/option/ 继续返回它（数据库中的旧行保持不动）
+	delete(common.OptionMap, legacyKey)
 }
 
 func SyncOptions(frequency int) {
@@ -646,4 +681,3 @@ func SetGroupMonitorVisibleGroups(groups []string) error {
 	value := strings.Join(groups, ",")
 	return UpdateOption("GroupMonitorVisibleGroups", value)
 }
-

@@ -39,7 +39,7 @@ func setupOverloadSleepRedis(t *testing.T) *miniredis.Miniredis {
 		operation_setting.NormalizeOverloadSleepSetting()
 	})
 	cfg.Enabled = true
-	cfg.SleepMinutes = 2
+	cfg.SleepSeconds = 120
 	cfg.StatusCodes = "429,503"
 	operation_setting.NormalizeOverloadSleepSetting()
 
@@ -99,7 +99,7 @@ func TestOverloadSleepAllSleepingFlag(t *testing.T) {
 
 func TestGetOverloadSleepExcludedChannels_DisabledSwitch(t *testing.T) {
 	setupOverloadSleepRedis(t)
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 1}, 2))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 1}, 120))
 
 	operation_setting.GetOverloadSleepSetting().Enabled = false
 	require.Empty(t, GetOverloadSleepExcludedChannels("m", []int{1, 2}))
@@ -107,8 +107,8 @@ func TestGetOverloadSleepExcludedChannels_DisabledSwitch(t *testing.T) {
 
 func TestGetOverloadSleepExcludedChannels_ReturnsSleeping(t *testing.T) {
 	setupOverloadSleepRedis(t)
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 1}, 2))
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 2}, 2))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 1}, 120))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 2}, 120))
 
 	entries := GetOverloadSleepExcludedChannels("m", []int{1, 2})
 	require.Len(t, entries, 2)
@@ -151,7 +151,7 @@ func TestIsChannelOverloadSleeping(t *testing.T) {
 	setupOverloadSleepRedis(t)
 	c := newTestContext(t)
 
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 5, ChannelName: "ch-5"}, 2))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 5, ChannelName: "ch-5"}, 120))
 
 	require.True(t, IsChannelOverloadSleeping(c, "m", "default", testChannel(5, "ch-5")))
 	require.Len(t, model.GetOverloadSleepSkippedChannels(c), 1)

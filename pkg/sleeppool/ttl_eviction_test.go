@@ -26,12 +26,12 @@ func TestHashTTLNeverEvictsExistingEntry(t *testing.T) {
 	cfg := operation_setting.GetOverloadSleepSetting()
 
 	// 1) 休眠时长 10 分钟时，渠道 1 进入休眠池
-	cfg.SleepMinutes = 10
+	cfg.SleepSeconds = 600
 	operation_setting.NormalizeOverloadSleepSetting()
 	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 0))
 
 	// 2) 管理端把休眠时长调小到 1 分钟
-	cfg.SleepMinutes = 1
+	cfg.SleepSeconds = 60
 	operation_setting.NormalizeOverloadSleepSetting()
 
 	// 3) 5 分钟后渠道 2 也进入休眠池

@@ -54,7 +54,7 @@ export type ChannelSleepEntry = z.infer<typeof channelSleepEntrySchema>
 
 export const channelSleepPoolDataSchema = z.object({
   enabled: z.boolean().default(false),
-  sleep_minutes: z.number().default(2),
+  sleep_seconds: z.number().default(120),
   status_codes: z.string().default('429,503'),
   redis_enabled: z.boolean().default(false),
   server_time: z.number().default(0),

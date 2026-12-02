@@ -18,11 +18,11 @@ func TestKeyTTLNotShorterThanSleepUntil(t *testing.T) {
 	ctx := t.Context()
 
 	cfg := operation_setting.GetOverloadSleepSetting()
-	for _, minutes := range []int{1, 2, 5, 60, 1440} {
-		cfg.SleepMinutes = minutes
+	for i, sleepSeconds := range []int{1, 60, 120, 300, 3600, 86400} {
+		cfg.SleepSeconds = sleepSeconds
 		operation_setting.NormalizeOverloadSleepSetting()
 
-		channelId := minutes // 用分钟数当渠道 ID，避免 id 冲突
+		channelId := i + 1 // 用下标当渠道 ID，避免 id 冲突
 		require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: channelId}, 0))
 
 		sleeping, entry := IsSleeping("m", channelId)
@@ -35,7 +35,7 @@ func TestKeyTTLNotShorterThanSleepUntil(t *testing.T) {
 		// key 的剩余 TTL 必须不短于条目剩余休眠时间
 		remainingSleep := time.Duration(entry.SleepUntil-common.GetTimestamp()) * time.Second
 		require.GreaterOrEqual(t, ttl, remainingSleep,
-			"minutes=%d：key TTL(%v) 短于 sleep_until 剩余(%v)，会导致提前恢复", minutes, ttl, remainingSleep)
+			"sleepSeconds=%d：key TTL(%v) 短于 sleep_until 剩余(%v)，会导致提前恢复", sleepSeconds, ttl, remainingSleep)
 	}
 }
 
@@ -48,7 +48,7 @@ func TestRenewalDoesNotShortenNewlyEnteredChannel(t *testing.T) {
 	cfg := operation_setting.GetOverloadSleepSetting()
 
 	// 渠道 1 以 10 分钟进入
-	cfg.SleepMinutes = 10
+	cfg.SleepSeconds = 600
 	operation_setting.NormalizeOverloadSleepSetting()
 	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 0))
 	_, entry1 := IsSleeping("m", 1)
@@ -59,7 +59,7 @@ func TestRenewalDoesNotShortenNewlyEnteredChannel(t *testing.T) {
 	require.NoError(t, err)
 
 	// 配置调小到 1 分钟，另一个渠道进入
-	cfg.SleepMinutes = 1
+	cfg.SleepSeconds = 60
 	operation_setting.NormalizeOverloadSleepSetting()
 	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 2}, 0))
 
@@ -73,12 +73,13 @@ func TestRenewalDoesNotShortenNewlyEnteredChannel(t *testing.T) {
 	require.InDelta(t, float64(ttlBefore), float64(ttlAfter), 2, "渠道 1 的 key TTL 不应被其它渠道的写入改变")
 }
 
-// TestSubMinutePrecisionNotLost 确保「分钟换算成秒」没有丢精度导致提前恢复。
-func TestSubMinutePrecisionNotLost(t *testing.T) {
+// TestSecondPrecisionPreserved 确认休眠时长现在以「秒」为单位：
+// 配置几秒就睡几秒，不会再被向上取整到分钟。
+func TestSecondPrecisionPreserved(t *testing.T) {
 	setupMiniRedis(t)
 
 	cfg := operation_setting.GetOverloadSleepSetting()
-	cfg.SleepMinutes = 2
+	cfg.SleepSeconds = 7
 	operation_setting.NormalizeOverloadSleepSetting()
 
 	before := common.GetTimestamp()
@@ -86,8 +87,15 @@ func TestSubMinutePrecisionNotLost(t *testing.T) {
 	_, entry := IsSleeping("m", 1)
 	require.NotNil(t, entry)
 
-	// 至少睡满 120 秒
-	require.GreaterOrEqual(t, entry.SleepUntil, before+120)
-	// 但不应明显超出（避免 TTL 逻辑写错成分钟当秒用等）
-	require.LessOrEqual(t, entry.SleepUntil, common.GetTimestamp()+120)
+	// 精确睡 7 秒（允许执行耗时带来的少量偏差）
+	require.GreaterOrEqual(t, entry.SleepUntil, before+7)
+	require.LessOrEqual(t, entry.SleepUntil, common.GetTimestamp()+7)
+
+	// 显式传入秒数时同样按秒计算
+	before = common.GetTimestamp()
+	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 2}, 3))
+	_, entry2 := IsSleeping("m", 2)
+	require.NotNil(t, entry2)
+	require.GreaterOrEqual(t, entry2.SleepUntil, before+3)
+	require.LessOrEqual(t, entry2.SleepUntil, common.GetTimestamp()+3)
 }

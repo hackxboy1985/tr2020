@@ -13,12 +13,13 @@ import (
 // 过载休眠池（Overload Sleep Pool）配置
 //
 // 需求：上游返回「过载」状态码（默认 429、503）后，将该模型 + 该渠道放入 Redis
-// 休眠池，休眠指定分钟数。休眠期内后续请求命中该 (模型, 渠道) 组合时跳过该渠道，
+// 休眠池，休眠指定秒数。休眠期内后续请求命中该 (模型, 渠道) 组合时跳过该渠道，
 // 直接使用下一渠道，并在日志表写一条「跳过」记录。
 const (
-	DefaultOverloadSleepMinutes = 2
-	MinOverloadSleepMinutes     = 1
-	MaxOverloadSleepMinutes     = 1440
+	// 休眠时长以「秒」为单位。默认 120 秒（等价于原先的 2 分钟）。
+	DefaultOverloadSleepSeconds = 120
+	MinOverloadSleepSeconds     = 1
+	MaxOverloadSleepSeconds     = 86400 // 24 小时
 
 	DefaultOverloadSleepStatusCodes = "429,503"
 )
@@ -31,8 +32,8 @@ var ErrEmptyOverloadSleepStatusCodes = errors.New("过载状态码配置不能�
 type OverloadSleepSetting struct {
 	// Enabled 总开关，关闭时整套流程不生效（不写池、不跳过、不写跳过日志）
 	Enabled bool `json:"enabled"`
-	// SleepMinutes 休眠分钟数，1-1440，非法值回落默认值
-	SleepMinutes int `json:"sleep_minutes"`
+	// SleepSeconds 休眠秒数，1-86400，非法值回落默认值
+	SleepSeconds int `json:"sleep_seconds"`
 	// StatusCodes 视为过载的状态码，逗号分隔，支持区间（如 429,500-599）
 	StatusCodes string `json:"status_codes"`
 	// FallbackModels 备用模型映射，每行一条「原模型=备用模型」。
@@ -46,7 +47,7 @@ type OverloadSleepSetting struct {
 
 var overloadSleepSetting = OverloadSleepSetting{
 	Enabled:        false,
-	SleepMinutes:   DefaultOverloadSleepMinutes,
+	SleepSeconds:   DefaultOverloadSleepSeconds,
 	StatusCodes:    DefaultOverloadSleepStatusCodes,
 	FallbackModels: "",
 }
@@ -74,15 +75,15 @@ func IsOverloadSleepEnabled() bool {
 	return overloadSleepSetting.Enabled
 }
 
-// GetOverloadSleepMinutes 当前生效的休眠分钟数（已归一化）
-func GetOverloadSleepMinutes() int {
-	return normalizeOverloadSleepMinutes(overloadSleepSetting.SleepMinutes)
+// GetOverloadSleepSeconds 当前生效的休眠秒数（已归一化）
+func GetOverloadSleepSeconds() int {
+	return normalizeOverloadSleepSeconds(overloadSleepSetting.SleepSeconds)
 }
 
-// NormalizeOverloadSleepSetting 归一化配置：分钟数夹取到合法区间，状态码规范化为区间字符串。
+// NormalizeOverloadSleepSetting 归一化配置：休眠秒数夹取到合法区间，状态码规范化为区间字符串。
 // 在配置加载/更新后调用（见 model.handleConfigUpdate）。
 func NormalizeOverloadSleepSetting() {
-	overloadSleepSetting.SleepMinutes = normalizeOverloadSleepMinutes(overloadSleepSetting.SleepMinutes)
+	overloadSleepSetting.SleepSeconds = normalizeOverloadSleepSeconds(overloadSleepSetting.SleepSeconds)
 
 	raw := strings.TrimSpace(overloadSleepSetting.StatusCodes)
 	ranges, err := ParseHTTPStatusCodeRanges(raw)
@@ -271,11 +272,11 @@ func DescribeFallbackModelCycle(originModel string) string {
 	}
 }
 
-func normalizeOverloadSleepMinutes(minutes int) int {
-	if minutes < MinOverloadSleepMinutes || minutes > MaxOverloadSleepMinutes {
-		return DefaultOverloadSleepMinutes
+func normalizeOverloadSleepSeconds(seconds int) int {
+	if seconds < MinOverloadSleepSeconds || seconds > MaxOverloadSleepSeconds {
+		return DefaultOverloadSleepSeconds
 	}
-	return minutes
+	return seconds
 }
 
 // OverloadSleepStatusCodesToString 将区间列表格式化为 "429,500-599" 形式。

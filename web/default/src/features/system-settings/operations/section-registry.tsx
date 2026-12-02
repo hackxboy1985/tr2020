@@ -39,8 +39,8 @@ const OPERATIONS_SECTIONS = [
           SelfUseModeEnabled: settings.SelfUseModeEnabled,
           'overload_sleep_setting.enabled':
             settings['overload_sleep_setting.enabled'] ?? false,
-          'overload_sleep_setting.sleep_minutes':
-            settings['overload_sleep_setting.sleep_minutes'] ?? 2,
+          'overload_sleep_setting.sleep_seconds':
+            settings['overload_sleep_setting.sleep_seconds'] ?? 120,
           'overload_sleep_setting.status_codes':
             settings['overload_sleep_setting.status_codes'] ?? '429,503',
           'overload_sleep_setting.fallback_models':
@@ -112,8 +112,12 @@ const OPERATIONS_SECTIONS = [
         defaultEnabled={Boolean(settings.LogConsumeEnabled)}
         defaultSavePromptEnabled={Boolean(settings.SavePromptEnabled)}
         defaultSavePromptUserVisible={Boolean(settings.SavePromptUserVisible)}
-        defaultSavePromptBodyMaxBytes={Number(settings.SavePromptBodyMaxBytes) || 500}
-        defaultLogUpstreamRequestEnabled={Boolean(settings.LogUpstreamRequestEnabled)}
+        defaultSavePromptBodyMaxBytes={
+          Number(settings.SavePromptBodyMaxBytes) || 500
+        }
+        defaultLogUpstreamRequestEnabled={Boolean(
+          settings.LogUpstreamRequestEnabled
+        )}
       />
     ),
   },

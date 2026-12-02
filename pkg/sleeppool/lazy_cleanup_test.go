@@ -20,8 +20,8 @@ func TestExpiredKeyAutoRemovedByRedis(t *testing.T) {
 	nowFunc = func() int64 { return base + offset }
 	t.Cleanup(func() { nowFunc = previousNow })
 
-	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 1))
-	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 2}, 2))
+	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 60))
+	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 2}, 120))
 
 	key1 := ModelKey("m", 1)
 	key2 := ModelKey("m", 2)
@@ -64,7 +64,7 @@ func TestDirtyDataIgnoredSafely(t *testing.T) {
 	setupMiniRedis(t)
 	ctx := t.Context()
 
-	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 2))
+	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 120))
 
 	// 手工写入非法 JSON
 	require.NoError(t, common.RDB.Set(ctx, ModelKey("m", 2), "{invalid-json", time.Minute).Err())

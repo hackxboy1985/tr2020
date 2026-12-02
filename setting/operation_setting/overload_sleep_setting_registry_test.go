@@ -16,7 +16,7 @@ func TestOverloadSleepSettingRegistered(t *testing.T) {
 
 	exported := config.GlobalConfig.ExportAllConfigs()
 	require.Contains(t, exported, "overload_sleep_setting.enabled")
-	require.Contains(t, exported, "overload_sleep_setting.sleep_minutes")
+	require.Contains(t, exported, "overload_sleep_setting.sleep_seconds")
 	require.Contains(t, exported, "overload_sleep_setting.status_codes")
 }
 
@@ -31,14 +31,14 @@ func TestOverloadSleepSettingExportedDefaults(t *testing.T) {
 
 	overloadSleepSetting = OverloadSleepSetting{
 		Enabled:      false,
-		SleepMinutes: DefaultOverloadSleepMinutes,
+		SleepSeconds: DefaultOverloadSleepSeconds,
 		StatusCodes:  DefaultOverloadSleepStatusCodes,
 	}
 	NormalizeOverloadSleepSetting()
 
 	exported := config.GlobalConfig.ExportAllConfigs()
 	require.Equal(t, "false", exported["overload_sleep_setting.enabled"])
-	require.Equal(t, "2", exported["overload_sleep_setting.sleep_minutes"])
+	require.Equal(t, "120", exported["overload_sleep_setting.sleep_seconds"])
 	require.Equal(t, "429,503", exported["overload_sleep_setting.status_codes"])
 }
 
@@ -54,14 +54,14 @@ func TestOverloadSleepSettingUpdateViaConfig(t *testing.T) {
 	cfg := config.GlobalConfig.Get("overload_sleep_setting")
 	require.NoError(t, config.UpdateConfigFromMap(cfg, map[string]string{
 		"enabled":       "true",
-		"sleep_minutes": "7",
+		"sleep_seconds": "7",
 		"status_codes":  "500-599",
 	}))
 	// 模拟 model.handleConfigUpdate 的后处理
 	NormalizeOverloadSleepSetting()
 
 	require.True(t, IsOverloadSleepEnabled())
-	require.Equal(t, 7, GetOverloadSleepMinutes())
+	require.Equal(t, 7, GetOverloadSleepSeconds())
 	require.True(t, IsOverloadStatusCode(503))
 	require.False(t, IsOverloadStatusCode(429))
 }

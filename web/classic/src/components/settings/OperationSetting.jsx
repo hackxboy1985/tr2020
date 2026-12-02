@@ -82,7 +82,7 @@ const OperationSetting = () => {
 
     /* 过载休眠池 */
     'overload_sleep_setting.enabled': false,
-    'overload_sleep_setting.sleep_minutes': 2,
+    'overload_sleep_setting.sleep_seconds': 120,
     'overload_sleep_setting.status_codes': '429,503',
     'overload_sleep_setting.fallback_models': '',
 

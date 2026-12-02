@@ -13,7 +13,7 @@ import (
 func TestRemoveFromPoolRestoresChannel(t *testing.T) {
 	setupOverloadSleepRedis(t)
 
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "gpt-4o", ChannelId: 42}, 2))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "gpt-4o", ChannelId: 42}, 120))
 	require.Len(t, GetOverloadSleepExcludedChannels("gpt-4o", []int{42}), 1)
 	sleepingBefore, _ := sleeppool.IsSleeping("gpt-4o", 42)
 	require.True(t, sleepingBefore)
@@ -33,8 +33,8 @@ func TestRemoveFromPoolRestoresChannel(t *testing.T) {
 func TestClearAllRestoresEveryChannel(t *testing.T) {
 	setupOverloadSleepRedis(t)
 
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m1", ChannelId: 1}, 2))
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m2", ChannelId: 2}, 2))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m1", ChannelId: 1}, 120))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m2", ChannelId: 2}, 120))
 
 	removed, err := sleeppool.ClearAll()
 	require.NoError(t, err)

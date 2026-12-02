@@ -39,7 +39,7 @@ func setupSleepPoolControllerTest(t *testing.T) *miniredis.Miniredis {
 		operation_setting.NormalizeOverloadSleepSetting()
 	})
 	cfg.Enabled = true
-	cfg.SleepMinutes = 2
+	cfg.SleepSeconds = 120
 	cfg.StatusCodes = "429,503"
 	operation_setting.NormalizeOverloadSleepSetting()
 
@@ -73,7 +73,7 @@ func TestGetChannelSleepPool_Empty(t *testing.T) {
 	data := payload["data"].(map[string]any)
 	require.Equal(t, true, data["enabled"])
 	require.Equal(t, true, data["redis_enabled"])
-	require.Equal(t, float64(2), data["sleep_minutes"])
+	require.Equal(t, float64(120), data["sleep_seconds"])
 	require.Equal(t, "429,503", data["status_codes"])
 	require.Greater(t, data["server_time"].(float64), float64(0))
 	require.Empty(t, data["entries"])
@@ -89,7 +89,7 @@ func TestGetChannelSleepPool_ListsEntries(t *testing.T) {
 		ChannelType:       1,
 		Group:             "default",
 		TriggerStatusCode: 429,
-	}, 2))
+	}, 120))
 
 	c, recorder := newSleepPoolContext(t)
 	GetChannelSleepPool(c)
@@ -115,8 +115,8 @@ func TestGetChannelSleepPool_ListsEntries(t *testing.T) {
 func TestDeleteChannelSleepPoolEntry_RemovesOne(t *testing.T) {
 	setupSleepPoolControllerTest(t)
 
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 1}, 2))
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 2}, 2))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 1}, 120))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m", ChannelId: 2}, 120))
 
 	c, recorder := newSleepPoolContext(t)
 	c.Request = httptest.NewRequest(http.MethodDelete, "/api/channel_sleep_pool/?model_name=m&channel_id=1", nil)
@@ -136,8 +136,8 @@ func TestDeleteChannelSleepPoolEntry_RemovesOne(t *testing.T) {
 func TestDeleteChannelSleepPoolEntry_ClearsAll(t *testing.T) {
 	setupSleepPoolControllerTest(t)
 
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m1", ChannelId: 1}, 2))
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m2", ChannelId: 2}, 2))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m1", ChannelId: 1}, 120))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "m2", ChannelId: 2}, 120))
 
 	c, recorder := newSleepPoolContext(t)
 	c.Request = httptest.NewRequest(http.MethodDelete, "/api/channel_sleep_pool/?all=true", nil)

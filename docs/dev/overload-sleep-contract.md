@@ -10,14 +10,14 @@
 > 前端：`web/classic/**`（经典主题）与 `web/default/**`（新版主题）。
 >
 > 与初版契约的差异（以实际实现为准）：
-> - `GET /api/channel_sleep_pool/` 的 `data` 额外返回 `sleep_minutes`、`status_codes`、`server_time`，供页面只读展示。
+> - `GET /api/channel_sleep_pool/` 的 `data` 额外返回 `sleep_seconds`、`status_codes`、`server_time`，供页面只读展示。
 > - `entries[]` 额外返回 `group` 字段。
 > - 配置项存储位置：数据库 options 表（经 `setting/config` 注册，随 `/api/option/` 读写），**不是** Redis；
 >   只有「休眠池条目」用 Redis，符合「不新增表、休眠池仅 Redis」的要求。
 
 ## 1. 需求摘要
 
-1. 上游返回「过载」状态码（可配置，默认 429、503）时，把 **模型 + 渠道** 一起放入 Redis 休眠池，休眠时长可配置（默认 2 分钟）。
+1. 上游返回「过载」状态码（可配置，默认 429、503）时，把 **模型 + 渠道** 一起放入 Redis 休眠池，休眠时长可配置（单位**秒**，默认 120 秒）。
 2. 之后每次请求，用当前模型去休眠池里找：命中的渠道**跳过**，直接走下一渠道；同时**在日志表写一条「跳过」记录**（避免误认为是 bug）。
 3. 若该模型的所有渠道都在休眠池中，则**取最后一个渠道**强行尝试（不能一个都不请求）。
 4. 「运维 -> 系统行为」最下方新增配置项（总开关 / 休眠时长 / 过载状态码），保存到数据库配置（注册进 setting/config，随 /api/option/ 一起读写）。
@@ -30,7 +30,7 @@
 | option key | 类型 | 默认值 | 说明 |
 |---|---|---|---|
 | `overload_sleep_setting.enabled` | bool | `false` | 总开关，关闭时整套流程不生效（不写池、不跳过、不写跳过日志） |
-| `overload_sleep_setting.sleep_minutes` | int | `2` | 休眠分钟数，范围 1-1440，非法值回落默认 2 |
+| `overload_sleep_setting.sleep_seconds` | int | `120` | 休眠秒数，范围 1-86400（最长 24 小时），非法值回落默认 120 |
 | `overload_sleep_setting.status_codes` | string | `"429,503"` | 过载状态码，逗号分隔，支持区间如 `429,500-599`；服务端会校验，非法时 PUT /api/option/ 返回 success=false |
 
 读取系统配置：`GET /api/option/`（RootAuth）。更新：`PUT /api/option/` body `{key, value}`（RootAuth）。
@@ -49,7 +49,7 @@
   "message": "",
   "data": {
     "enabled": true,
-    "sleep_minutes": 2,
+    "sleep_seconds": 120,
     "status_codes": "429,503",
     "redis_enabled": true,
     "server_time": 1763686800,
@@ -77,7 +77,7 @@
 ```
 
 字段说明：
-- `enabled` 总开关（只读展示）；`sleep_minutes`、`status_codes` 当前生效配置（只读展示）；`redis_enabled` Redis 是否可用；`server_time` 服务器当前秒级时间戳。
+- `enabled` 总开关（只读展示）；`sleep_seconds`、`status_codes` 当前生效配置（只读展示）；`redis_enabled` Redis 是否可用；`server_time` 服务器当前秒级时间戳。
 - `entries` 按 `model_name` 升序、`channel_id` 升序排序，只含未过期条目。
 - `remaining_seconds` 剩余秒数（>0）。
 - `total_channel_count` 该模型当前可用渠道总数；`all_channels_sleeping` 为 true 表示该模型所有渠道都在休眠。

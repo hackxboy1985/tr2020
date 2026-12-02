@@ -126,7 +126,7 @@ func MarkOverloadSleep(c *gin.Context, modelName string, channel *model.Channel,
 		Group:             group,
 		TriggerStatusCode: statusCode,
 	}
-	if err := sleeppool.Mark(entry, operation_setting.GetOverloadSleepMinutes()); err != nil {
+	if err := sleeppool.Mark(entry, operation_setting.GetOverloadSleepSeconds()); err != nil {
 		if c != nil {
 			logger.LogError(c, fmt.Sprintf("过载休眠池：写入失败（模型 %s，渠道 #%d）：%s", modelName, channel.Id, err.Error()))
 		} else {
@@ -135,8 +135,8 @@ func MarkOverloadSleep(c *gin.Context, modelName string, channel *model.Channel,
 		return false
 	}
 	if c != nil {
-		logger.LogInfo(c, fmt.Sprintf("过载休眠池：模型 %s 渠道 #%d（%s）因状态码 %d 进入休眠，时长 %d 分钟",
-			modelName, channel.Id, channel.Name, statusCode, operation_setting.GetOverloadSleepMinutes()))
+		logger.LogInfo(c, fmt.Sprintf("过载休眠池：模型 %s 渠道 #%d（%s）因状态码 %d 进入休眠，时长 %d 秒",
+			modelName, channel.Id, channel.Name, statusCode, operation_setting.GetOverloadSleepSeconds()))
 	}
 	return true
 }

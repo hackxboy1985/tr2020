@@ -10,10 +10,10 @@ func TestNormalizeOverloadSleepSetting_Defaults(t *testing.T) {
 	original := overloadSleepSetting
 	t.Cleanup(func() { overloadSleepSetting = original })
 
-	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepMinutes: 0, StatusCodes: ""}
+	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepSeconds: 0, StatusCodes: ""}
 	NormalizeOverloadSleepSetting()
 
-	require.Equal(t, DefaultOverloadSleepMinutes, overloadSleepSetting.SleepMinutes)
+	require.Equal(t, DefaultOverloadSleepSeconds, overloadSleepSetting.SleepSeconds)
 	require.Equal(t, DefaultOverloadSleepStatusCodes, overloadSleepSetting.StatusCodes)
 }
 
@@ -21,20 +21,20 @@ func TestNormalizeOverloadSleepSetting_ClampMinutes(t *testing.T) {
 	original := overloadSleepSetting
 	t.Cleanup(func() { overloadSleepSetting = original })
 
-	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepMinutes: 99999, StatusCodes: "429"}
+	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepSeconds: 99999, StatusCodes: "429"}
 	NormalizeOverloadSleepSetting()
-	require.Equal(t, DefaultOverloadSleepMinutes, overloadSleepSetting.SleepMinutes)
+	require.Equal(t, DefaultOverloadSleepSeconds, overloadSleepSetting.SleepSeconds)
 
-	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepMinutes: 7, StatusCodes: "429"}
+	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepSeconds: 7, StatusCodes: "429"}
 	NormalizeOverloadSleepSetting()
-	require.Equal(t, 7, overloadSleepSetting.SleepMinutes)
+	require.Equal(t, 7, overloadSleepSetting.SleepSeconds)
 }
 
 func TestNormalizeOverloadSleepSetting_NormalizesStatusCodes(t *testing.T) {
 	original := overloadSleepSetting
 	t.Cleanup(func() { overloadSleepSetting = original })
 
-	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepMinutes: 2, StatusCodes: " 503 , 429 ,429"}
+	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepSeconds: 2, StatusCodes: " 503 , 429 ,429"}
 	NormalizeOverloadSleepSetting()
 	require.Equal(t, "429,503", overloadSleepSetting.StatusCodes)
 }
@@ -43,7 +43,7 @@ func TestIsOverloadStatusCode_DisabledBySwitch(t *testing.T) {
 	original := overloadSleepSetting
 	t.Cleanup(func() { overloadSleepSetting = original })
 
-	overloadSleepSetting = OverloadSleepSetting{Enabled: false, SleepMinutes: 2, StatusCodes: "429,503"}
+	overloadSleepSetting = OverloadSleepSetting{Enabled: false, SleepSeconds: 2, StatusCodes: "429,503"}
 	NormalizeOverloadSleepSetting()
 	require.False(t, IsOverloadStatusCode(429))
 	require.False(t, IsOverloadStatusCode(503))
@@ -53,7 +53,7 @@ func TestIsOverloadStatusCode_MatchesConfiguredCodes(t *testing.T) {
 	original := overloadSleepSetting
 	t.Cleanup(func() { overloadSleepSetting = original })
 
-	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepMinutes: 2, StatusCodes: "429,503"}
+	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepSeconds: 2, StatusCodes: "429,503"}
 	NormalizeOverloadSleepSetting()
 	require.True(t, IsOverloadStatusCode(429))
 	require.True(t, IsOverloadStatusCode(503))
@@ -65,7 +65,7 @@ func TestIsOverloadStatusCode_SupportsRanges(t *testing.T) {
 	original := overloadSleepSetting
 	t.Cleanup(func() { overloadSleepSetting = original })
 
-	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepMinutes: 2, StatusCodes: "429,500-599"}
+	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepSeconds: 2, StatusCodes: "429,500-599"}
 	NormalizeOverloadSleepSetting()
 	require.True(t, IsOverloadStatusCode(429))
 	require.True(t, IsOverloadStatusCode(500))
@@ -81,7 +81,7 @@ func TestIsOverloadStatusCode_FollowsConfigChangeWithoutNormalize(t *testing.T) 
 		overloadSleepCodesRaw, overloadSleepCodes = originalRaw, originalCodes
 	})
 
-	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepMinutes: 2, StatusCodes: "429"}
+	overloadSleepSetting = OverloadSleepSetting{Enabled: true, SleepSeconds: 2, StatusCodes: "429"}
 	NormalizeOverloadSleepSetting()
 	require.True(t, IsOverloadStatusCode(429))
 	require.False(t, IsOverloadStatusCode(503))
@@ -100,13 +100,13 @@ func TestValidateOverloadSleepStatusCodes(t *testing.T) {
 	require.Error(t, ValidateOverloadSleepStatusCodes("99"))
 }
 
-func TestGetOverloadSleepMinutes(t *testing.T) {
+func TestGetOverloadSleepSeconds(t *testing.T) {
 	original := overloadSleepSetting
 	t.Cleanup(func() { overloadSleepSetting = original })
 
-	overloadSleepSetting.SleepMinutes = 2
-	require.Equal(t, 2, GetOverloadSleepMinutes())
+	overloadSleepSetting.SleepSeconds = 2
+	require.Equal(t, 2, GetOverloadSleepSeconds())
 
-	overloadSleepSetting.SleepMinutes = -1
-	require.Equal(t, DefaultOverloadSleepMinutes, GetOverloadSleepMinutes())
+	overloadSleepSetting.SleepSeconds = -1
+	require.Equal(t, DefaultOverloadSleepSeconds, GetOverloadSleepSeconds())
 }

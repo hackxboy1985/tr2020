@@ -19,7 +19,7 @@ func TestEachChannelHasIndependentTTL(t *testing.T) {
 	cfg := operation_setting.GetOverloadSleepSetting()
 
 	// 渠道 1：休眠 10 分钟
-	cfg.SleepMinutes = 10
+	cfg.SleepSeconds = 600
 	operation_setting.NormalizeOverloadSleepSetting()
 	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 0))
 
@@ -39,7 +39,7 @@ func TestEachChannelHasIndependentTTL(t *testing.T) {
 	require.NotEqual(t, key1, key2)
 
 	// 把配置调小到 1 分钟后，渠道 3 进入休眠：
-	cfg.SleepMinutes = 1
+	cfg.SleepSeconds = 60
 	operation_setting.NormalizeOverloadSleepSetting()
 	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 3}, 0))
 
@@ -73,7 +73,7 @@ func TestEachChannelHasIndependentTTL(t *testing.T) {
 func TestChannelKeysAreIsolatedAcrossModels(t *testing.T) {
 	setupMiniRedis(t)
 
-	require.NoError(t, Mark(Entry{ModelName: "model-a", ChannelId: 4, ChannelName: "ch4"}, 2))
+	require.NoError(t, Mark(Entry{ModelName: "model-a", ChannelId: 4, ChannelName: "ch4"}, 120))
 
 	sleeping, _ := IsSleeping("model-a", 4)
 	require.True(t, sleeping)
@@ -81,7 +81,7 @@ func TestChannelKeysAreIsolatedAcrossModels(t *testing.T) {
 	require.False(t, sleeping, "不同模型下相同渠道 ID 必须互不影响")
 
 	// 移除 model-a 的渠道 4，不影响 model-b（即使 model-b 也有）
-	require.NoError(t, Mark(Entry{ModelName: "model-b", ChannelId: 4}, 2))
+	require.NoError(t, Mark(Entry{ModelName: "model-b", ChannelId: 4}, 120))
 	removed, err := Remove("model-a", 4)
 	require.NoError(t, err)
 	require.Equal(t, 1, removed)
@@ -97,9 +97,9 @@ func TestChannelKeysAreIsolatedAcrossModels(t *testing.T) {
 func TestKeyContainsModelAndChannel(t *testing.T) {
 	setupMiniRedis(t)
 
-	require.NoError(t, Mark(Entry{ModelName: "gpt-4o", ChannelId: 4}, 2))
-	require.NoError(t, Mark(Entry{ModelName: "gpt-4o", ChannelId: 5}, 2))
-	require.NoError(t, Mark(Entry{ModelName: "gpt-4o-mini", ChannelId: 6}, 2))
+	require.NoError(t, Mark(Entry{ModelName: "gpt-4o", ChannelId: 4}, 120))
+	require.NoError(t, Mark(Entry{ModelName: "gpt-4o", ChannelId: 5}, 120))
+	require.NoError(t, Mark(Entry{ModelName: "gpt-4o-mini", ChannelId: 6}, 120))
 
 	ctx := t.Context()
 

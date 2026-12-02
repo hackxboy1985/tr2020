@@ -57,7 +57,7 @@ type FlatBehaviorDefaults = {
   DemoSiteEnabled: boolean
   SelfUseModeEnabled: boolean
   'overload_sleep_setting.enabled': boolean
-  'overload_sleep_setting.sleep_minutes': number
+  'overload_sleep_setting.sleep_seconds': number
   'overload_sleep_setting.status_codes': string
   'overload_sleep_setting.fallback_models': string
 }
@@ -70,7 +70,7 @@ const behaviorSchema = z
     SelfUseModeEnabled: z.boolean(),
     overload_sleep_setting: z.object({
       enabled: z.boolean(),
-      sleep_minutes: z.coerce.number().int().min(1).max(1440),
+      sleep_seconds: z.coerce.number().int().min(1).max(86400),
       status_codes: z.string(),
       // Free-form model mapping, one "origin=fallback" pair per line; empty is allowed.
       fallback_models: z.string(),
@@ -105,7 +105,7 @@ const buildFormDefaults = (
   SelfUseModeEnabled: defaults.SelfUseModeEnabled,
   overload_sleep_setting: {
     enabled: defaults['overload_sleep_setting.enabled'] ?? false,
-    sleep_minutes: defaults['overload_sleep_setting.sleep_minutes'] ?? 2,
+    sleep_seconds: defaults['overload_sleep_setting.sleep_seconds'] ?? 120,
     status_codes: defaults['overload_sleep_setting.status_codes'] ?? '429,503',
     fallback_models: defaults['overload_sleep_setting.fallback_models'] ?? '',
   },
@@ -119,8 +119,8 @@ const flattenFormValues = (
   DemoSiteEnabled: values.DemoSiteEnabled,
   SelfUseModeEnabled: values.SelfUseModeEnabled,
   'overload_sleep_setting.enabled': values.overload_sleep_setting.enabled,
-  'overload_sleep_setting.sleep_minutes':
-    values.overload_sleep_setting.sleep_minutes,
+  'overload_sleep_setting.sleep_seconds':
+    values.overload_sleep_setting.sleep_seconds,
   'overload_sleep_setting.status_codes':
     values.overload_sleep_setting.status_codes,
   'overload_sleep_setting.fallback_models':
@@ -285,15 +285,15 @@ export function SystemBehaviorSection(props: SystemBehaviorSectionProps) {
 
           <FormField
             control={form.control}
-            name='overload_sleep_setting.sleep_minutes'
+            name='overload_sleep_setting.sleep_seconds'
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{t('Sleep Duration (minutes)')}</FormLabel>
+                <FormLabel>{t('Sleep Duration (seconds)')}</FormLabel>
                 <FormControl>
                   <Input
                     type='number'
                     min='1'
-                    max='1440'
+                    max='86400'
                     step='1'
                     {...safeNumberFieldProps(field)}
                     disabled={!sleepEnabled}
@@ -301,7 +301,7 @@ export function SystemBehaviorSection(props: SystemBehaviorSectionProps) {
                 </FormControl>
                 <FormDescription>
                   {t(
-                    'How long a channel stays asleep after an overload response (1-1440 minutes, default 2).'
+                    'How long a channel stays asleep after an overload response (1-86400 seconds, default 120).'
                   )}
                 </FormDescription>
                 <FormMessage />

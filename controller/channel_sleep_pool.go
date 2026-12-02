@@ -131,7 +131,7 @@ func GetChannelSleepPool(c *gin.Context) {
 		"data": gin.H{
 			"enabled":       operation_setting.IsOverloadSleepEnabled(),
 			"redis_enabled": sleeppool.Available(),
-			"sleep_minutes": operation_setting.GetOverloadSleepMinutes(),
+			"sleep_seconds": operation_setting.GetOverloadSleepSeconds(),
 			"status_codes":  operation_setting.GetOverloadSleepSetting().StatusCodes,
 			"server_time":   now,
 			"entries":       result,

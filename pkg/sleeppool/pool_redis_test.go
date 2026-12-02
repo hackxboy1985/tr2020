@@ -38,7 +38,7 @@ func setupMiniRedis(t *testing.T) *miniredis.Miniredis {
 		operation_setting.NormalizeOverloadSleepSetting()
 	})
 	cfg.Enabled = true
-	cfg.SleepMinutes = 2
+	cfg.SleepSeconds = 120
 	cfg.StatusCodes = "429,503"
 	operation_setting.NormalizeOverloadSleepSetting()
 
@@ -56,14 +56,14 @@ func TestMarkAndIsSleeping(t *testing.T) {
 		ChannelType:       1,
 		Group:             "default",
 		TriggerStatusCode: 429,
-	}, 2))
+	}, 120))
 
 	sleeping, entry := IsSleeping("gpt-4o", 12)
 	require.True(t, sleeping)
 	require.NotNil(t, entry)
 	require.Equal(t, "openai-1", entry.ChannelName)
 	require.Equal(t, 1, entry.TriggerCount)
-	require.GreaterOrEqual(t, entry.SleepUntil, now+60)
+	require.GreaterOrEqual(t, entry.SleepUntil, now+120)
 
 	// 不在池中的渠道
 	sleeping, entry = IsSleeping("gpt-4o", 13)
@@ -79,7 +79,7 @@ func TestMarkAccumulatesTriggerCount(t *testing.T) {
 	setupMiniRedis(t)
 
 	for i := 0; i < 3; i++ {
-		require.NoError(t, Mark(Entry{ModelName: "gpt-4o", ChannelId: 12, TriggerStatusCode: 503}, 2))
+		require.NoError(t, Mark(Entry{ModelName: "gpt-4o", ChannelId: 12, TriggerStatusCode: 503}, 120))
 	}
 	sleeping, entry := IsSleeping("gpt-4o", 12)
 	require.True(t, sleeping)
@@ -89,11 +89,11 @@ func TestMarkAccumulatesTriggerCount(t *testing.T) {
 func TestMarkRenewsSleepUntil(t *testing.T) {
 	setupMiniRedis(t)
 
-	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 2))
+	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 120))
 	_, first := IsSleeping("m", 1)
 	require.NotNil(t, first)
 
-	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 2))
+	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 120))
 	_, second := IsSleeping("m", 1)
 	require.NotNil(t, second)
 	require.GreaterOrEqual(t, second.SleepUntil, first.SleepUntil)
@@ -108,8 +108,8 @@ func TestEntryExpiresIndividually(t *testing.T) {
 	nowFunc = func() int64 { return base + offset }
 	t.Cleanup(func() { nowFunc = previousNow })
 
-	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 1))
-	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 2}, 2))
+	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 60))
+	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 2}, 120))
 
 	// 时间推进 90 秒：渠道 1（1 分钟）过期，渠道 2（2 分钟）仍休眠
 	offset = 90
@@ -129,9 +129,9 @@ func TestEntryExpiresIndividually(t *testing.T) {
 func TestRemoveAndClearAll(t *testing.T) {
 	setupMiniRedis(t)
 
-	require.NoError(t, Mark(Entry{ModelName: "m1", ChannelId: 1}, 2))
-	require.NoError(t, Mark(Entry{ModelName: "m1", ChannelId: 2}, 2))
-	require.NoError(t, Mark(Entry{ModelName: "m2", ChannelId: 3}, 2))
+	require.NoError(t, Mark(Entry{ModelName: "m1", ChannelId: 1}, 120))
+	require.NoError(t, Mark(Entry{ModelName: "m1", ChannelId: 2}, 120))
+	require.NoError(t, Mark(Entry{ModelName: "m2", ChannelId: 3}, 120))
 
 	removed, err := Remove("m1", 1)
 	require.NoError(t, err)
@@ -162,9 +162,9 @@ func TestRemoveAndClearAll(t *testing.T) {
 func TestListAllEntriesSorted(t *testing.T) {
 	setupMiniRedis(t)
 
-	require.NoError(t, Mark(Entry{ModelName: "zeta", ChannelId: 5}, 2))
-	require.NoError(t, Mark(Entry{ModelName: "alpha", ChannelId: 9}, 2))
-	require.NoError(t, Mark(Entry{ModelName: "alpha", ChannelId: 3}, 2))
+	require.NoError(t, Mark(Entry{ModelName: "zeta", ChannelId: 5}, 120))
+	require.NoError(t, Mark(Entry{ModelName: "alpha", ChannelId: 9}, 120))
+	require.NoError(t, Mark(Entry{ModelName: "alpha", ChannelId: 3}, 120))
 
 	entries, err := ListAllEntries()
 	require.NoError(t, err)
@@ -179,24 +179,24 @@ func TestListAllEntriesSorted(t *testing.T) {
 func TestMarkRejectsInvalidEntry(t *testing.T) {
 	setupMiniRedis(t)
 
-	require.Error(t, Mark(Entry{ModelName: "", ChannelId: 1}, 2))
-	require.Error(t, Mark(Entry{ModelName: "m", ChannelId: 0}, 2))
-	require.Error(t, Mark(Entry{ModelName: "m", ChannelId: -1}, 2))
+	require.Error(t, Mark(Entry{ModelName: "", ChannelId: 1}, 120))
+	require.Error(t, Mark(Entry{ModelName: "m", ChannelId: 0}, 120))
+	require.Error(t, Mark(Entry{ModelName: "m", ChannelId: -1}, 120))
 }
 
-func TestMarkUsesConfiguredMinutesWhenZero(t *testing.T) {
+func TestMarkUsesConfiguredSecondsWhenZero(t *testing.T) {
 	setupMiniRedis(t)
 
 	cfg := operation_setting.GetOverloadSleepSetting()
-	cfg.SleepMinutes = 5
+	cfg.SleepSeconds = 300
 	operation_setting.NormalizeOverloadSleepSetting()
 
 	before := common.GetTimestamp()
 	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 0))
 	_, entry := IsSleeping("m", 1)
 	require.NotNil(t, entry)
-	require.GreaterOrEqual(t, entry.SleepUntil, before+5*60)
-	require.LessOrEqual(t, entry.SleepUntil, common.GetTimestamp()+5*60)
+	require.GreaterOrEqual(t, entry.SleepUntil, before+300)
+	require.LessOrEqual(t, entry.SleepUntil, common.GetTimestamp()+300)
 }
 
 func TestEnabledRequiresSwitch(t *testing.T) {
@@ -211,9 +211,9 @@ func TestEnabledRequiresSwitch(t *testing.T) {
 func TestSleepingChannelIDs(t *testing.T) {
 	setupMiniRedis(t)
 
-	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 2))
-	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 2}, 2))
-	require.NoError(t, Mark(Entry{ModelName: "other", ChannelId: 3}, 2))
+	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 1}, 120))
+	require.NoError(t, Mark(Entry{ModelName: "m", ChannelId: 2}, 120))
+	require.NoError(t, Mark(Entry{ModelName: "other", ChannelId: 3}, 120))
 
 	ids := SleepingChannelIDs("m")
 	require.Len(t, ids, 2)

@@ -313,7 +313,7 @@ export type OperationsSettings = {
   'perf_metrics_setting.bucket_time': 'hour' | 'minute' | '5min'
   'perf_metrics_setting.retention_days': number
   'overload_sleep_setting.enabled': boolean
-  'overload_sleep_setting.sleep_minutes': number
+  'overload_sleep_setting.sleep_seconds': number
   'overload_sleep_setting.status_codes': string
   'overload_sleep_setting.fallback_models': string
 }

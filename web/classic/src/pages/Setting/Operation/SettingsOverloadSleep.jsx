@@ -40,19 +40,19 @@ import { useTranslation } from 'react-i18next';
 import HttpStatusCodeRulesInput from '../../../components/settings/HttpStatusCodeRulesInput';
 
 const KEY_ENABLED = 'overload_sleep_setting.enabled';
-const KEY_SLEEP_MINUTES = 'overload_sleep_setting.sleep_minutes';
+const KEY_SLEEP_SECONDS = 'overload_sleep_setting.sleep_seconds';
 const KEY_STATUS_CODES = 'overload_sleep_setting.status_codes';
 const KEY_FALLBACK_MODELS = 'overload_sleep_setting.fallback_models';
 
 const DEFAULT_INPUTS = {
   [KEY_ENABLED]: false,
-  [KEY_SLEEP_MINUTES]: 2,
+  [KEY_SLEEP_SECONDS]: 120,
   [KEY_STATUS_CODES]: '429,503',
   [KEY_FALLBACK_MODELS]: '',
 };
 
-const MIN_SLEEP_MINUTES = 1;
-const MAX_SLEEP_MINUTES = 1440;
+const MIN_SLEEP_SECONDS = 1;
+const MAX_SLEEP_SECONDS = 86400;
 
 export default function SettingsOverloadSleep(props) {
   const { t } = useTranslation();
@@ -83,21 +83,21 @@ export default function SettingsOverloadSleep(props) {
           : '';
       return showError(`${t('过载状态码格式不正确')}${details}`);
     }
-    const sleepMinutes = Number(inputs[KEY_SLEEP_MINUTES]);
+    const sleepSeconds = Number(inputs[KEY_SLEEP_SECONDS]);
     if (
-      !Number.isFinite(sleepMinutes) ||
-      sleepMinutes < MIN_SLEEP_MINUTES ||
-      sleepMinutes > MAX_SLEEP_MINUTES
+      !Number.isFinite(sleepSeconds) ||
+      sleepSeconds < MIN_SLEEP_SECONDS ||
+      sleepSeconds > MAX_SLEEP_SECONDS
     ) {
-      return showError(t('休眠时长需在 1 - 1440 分钟之间'));
+      return showError(t('休眠时长需在 1 - 86400 秒之间'));
     }
 
     const requestQueue = updateArray.map((item) => {
       let value = '';
       if (item.key === KEY_STATUS_CODES) {
         value = parsedStatusCodes.normalized;
-      } else if (item.key === KEY_SLEEP_MINUTES) {
-        value = String(Math.round(sleepMinutes));
+      } else if (item.key === KEY_SLEEP_SECONDS) {
+        value = String(Math.round(sleepSeconds));
       } else {
         value = String(inputs[item.key]);
       }
@@ -136,12 +136,12 @@ export default function SettingsOverloadSleep(props) {
       if (!Object.prototype.hasOwnProperty.call(DEFAULT_INPUTS, key)) continue;
       if (key === KEY_ENABLED) {
         currentInputs[key] = toBoolean(props.options[key]);
-      } else if (key === KEY_SLEEP_MINUTES) {
-        const minutes = Number(props.options[key]);
+      } else if (key === KEY_SLEEP_SECONDS) {
+        const seconds = Number(props.options[key]);
         currentInputs[key] =
-          Number.isFinite(minutes) && minutes > 0
-            ? minutes
-            : DEFAULT_INPUTS[KEY_SLEEP_MINUTES];
+          Number.isFinite(seconds) && seconds > 0
+            ? seconds
+            : DEFAULT_INPUTS[KEY_SLEEP_SECONDS];
       } else {
         currentInputs[key] =
           props.options[key] === undefined || props.options[key] === null
@@ -190,17 +190,17 @@ export default function SettingsOverloadSleep(props) {
               </Col>
               <Col xs={24} sm={12} md={8} lg={8} xl={8}>
                 <Form.InputNumber
-                  field={KEY_SLEEP_MINUTES}
+                  field={KEY_SLEEP_SECONDS}
                   label={t('休眠时长')}
                   step={1}
-                  min={MIN_SLEEP_MINUTES}
-                  max={MAX_SLEEP_MINUTES}
-                  suffix={t('分钟')}
+                  min={MIN_SLEEP_SECONDS}
+                  max={MAX_SLEEP_SECONDS}
+                  suffix={t('秒')}
                   extraText={t(
-                    '命中过载状态码后，该「模型 + 渠道」在休眠池中保留的时长（1-1440 分钟）。',
+                    '命中过载状态码后，该「模型 + 渠道」在休眠池中保留的时长（1-86400 秒）。',
                   )}
                   placeholder={''}
-                  onChange={handleFieldChange(KEY_SLEEP_MINUTES)}
+                  onChange={handleFieldChange(KEY_SLEEP_SECONDS)}
                 />
               </Col>
             </Row>

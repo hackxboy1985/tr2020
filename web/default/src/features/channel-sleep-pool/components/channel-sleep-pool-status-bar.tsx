@@ -17,8 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useTranslation } from 'react-i18next'
-import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
 import type { ChannelSleepPoolData } from '../types'
 
 type StatusBarProps = {
@@ -64,12 +64,14 @@ export function ChannelSleepPoolStatusBar(props: StatusBarProps) {
       ),
     },
     {
-      label: t('Sleep Duration (minutes)'),
-      value: props.isLoading ? '—' : (props.pool?.sleep_minutes ?? 2),
+      label: t('Sleep Duration (seconds)'),
+      value: props.isLoading ? '—' : (props.pool?.sleep_seconds ?? 120),
     },
     {
       label: t('Overload Status Codes'),
-      value: props.isLoading ? '—' : (
+      value: props.isLoading ? (
+        '—'
+      ) : (
         <span className='font-mono text-xs'>
           {props.pool?.status_codes || '429,503'}
         </span>

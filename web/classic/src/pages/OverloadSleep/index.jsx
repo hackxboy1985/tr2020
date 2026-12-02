@@ -68,7 +68,7 @@ const OverloadSleep = () => {
   const [error, setError] = useState('');
   const [data, setData] = useState({
     enabled: false,
-    sleep_minutes: 0,
+    sleep_seconds: 0,
     status_codes: '',
     redis_enabled: false,
     server_time: 0,
@@ -108,7 +108,7 @@ const OverloadSleep = () => {
       }
       setData({
         enabled: payload?.enabled === true,
-        sleep_minutes: Number(payload?.sleep_minutes) || 0,
+        sleep_seconds: Number(payload?.sleep_seconds) || 0,
         status_codes: payload?.status_codes ?? '',
         redis_enabled: payload?.redis_enabled === true,
         server_time: Number(payload?.server_time) || 0,
@@ -426,8 +426,8 @@ const OverloadSleep = () => {
       <Space spacing={4}>
         <Text type='tertiary'>{t('休眠时长')}</Text>
         <Text strong>
-          {data.sleep_minutes > 0 ? `${data.sleep_minutes} ` : '-'}
-          {data.sleep_minutes > 0 ? t('分钟') : ''}
+          {data.sleep_seconds > 0 ? `${data.sleep_seconds} ` : '-'}
+          {data.sleep_seconds > 0 ? t('秒') : ''}
         </Text>
       </Space>
       <Space spacing={4}>

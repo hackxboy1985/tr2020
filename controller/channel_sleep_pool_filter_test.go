@@ -14,9 +14,9 @@ import (
 func TestGetChannelSleepPool_FilterByModel(t *testing.T) {
 	setupSleepPoolControllerTest(t)
 
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "gpt-4o", ChannelId: 4, ChannelName: "ch4"}, 2))
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "gpt-4o", ChannelId: 5, ChannelName: "ch5"}, 2))
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "claude-3", ChannelId: 6, ChannelName: "ch6"}, 2))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "gpt-4o", ChannelId: 4, ChannelName: "ch4"}, 120))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "gpt-4o", ChannelId: 5, ChannelName: "ch5"}, 120))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "claude-3", ChannelId: 6, ChannelName: "ch6"}, 120))
 
 	// 按模型过滤
 	c, recorder := newSleepPoolContext(t)
@@ -46,8 +46,8 @@ func TestGetChannelSleepPool_FilterByModel(t *testing.T) {
 func TestGetChannelSleepPool_ModelPrefixNotMistaken(t *testing.T) {
 	setupSleepPoolControllerTest(t)
 
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "gpt-4o", ChannelId: 4}, 2))
-	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "gpt-4o-mini", ChannelId: 5}, 2))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "gpt-4o", ChannelId: 4}, 120))
+	require.NoError(t, sleeppool.Mark(sleeppool.Entry{ModelName: "gpt-4o-mini", ChannelId: 5}, 120))
 
 	c, recorder := newSleepPoolContext(t)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/channel_sleep_pool/?model_name=gpt-4o", nil)
