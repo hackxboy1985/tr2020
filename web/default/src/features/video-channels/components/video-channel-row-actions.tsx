@@ -52,10 +52,12 @@ export function VideoChannelRowActions({ row }: { row: Row<VideoChannel> }) {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant='ghost' size='icon' className='h-8 w-8'>
-            <MoreHorizontal className='h-4 w-4' />
-          </Button>
+        <DropdownMenuTrigger
+          render={
+            <Button variant='ghost' size='icon' className='h-8 w-8' />
+          }
+        >
+          <MoreHorizontal className='h-4 w-4' />
         </DropdownMenuTrigger>
         <DropdownMenuContent align='end'>
           <DropdownMenuItem onClick={handleEdit}>
@@ -90,12 +92,12 @@ export function VideoChannelRowActions({ row }: { row: Row<VideoChannel> }) {
         open={deleteConfirmOpen}
         onOpenChange={setDeleteConfirmOpen}
         title={t('Delete Channel')}
-        description={t('Are you sure you want to delete channel "{{name}}"?', {
+        desc={t('Are you sure you want to delete channel "{{name}}"?', {
           name: channel.name,
         })}
         confirmText={t('Delete')}
         destructive
-        onConfirm={handleDelete}
+        handleConfirm={handleDelete}
       />
     </>
   )

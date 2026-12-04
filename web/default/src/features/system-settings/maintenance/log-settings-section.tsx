@@ -56,6 +56,7 @@ import {
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useUpdateOption } from '../hooks/use-update-option'
+import { safeNumberFieldProps } from '../utils/numeric-field'
 
 const logSettingsSchema = z.object({
   LogConsumeEnabled: z.boolean(),
@@ -64,7 +65,8 @@ const logSettingsSchema = z.object({
   SavePromptBodyMaxBytes: z.coerce.number().int().min(1).max(65535),
 })
 
-type LogSettingsFormValues = z.infer<typeof logSettingsSchema>
+type LogSettingsFormInput = z.input<typeof logSettingsSchema>
+type LogSettingsFormValues = z.output<typeof logSettingsSchema>
 
 type LogSettingsSectionProps = {
   defaultEnabled: boolean
@@ -106,7 +108,7 @@ export function LogSettingsSection({
 }: LogSettingsSectionProps) {
   const { t } = useTranslation()
   const updateOption = useUpdateOption()
-  const form = useForm<LogSettingsFormValues>({
+  const form = useForm<LogSettingsFormInput, unknown, LogSettingsFormValues>({
     resolver: zodResolver(logSettingsSchema),
     defaultValues: {
       LogConsumeEnabled: defaultEnabled,
@@ -307,7 +309,13 @@ export function LogSettingsSection({
                     {t('Maximum bytes to save for video channel request and response bodies. Default: 500.')}
                   </FormDescription>
                   <FormControl>
-                    <Input type='number' min={1} max={65535} {...field} className='w-40' />
+                    <Input
+                      type='number'
+                      min={1}
+                      max={65535}
+                      {...safeNumberFieldProps(field)}
+                      className='w-40'
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

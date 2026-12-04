@@ -42,7 +42,7 @@ export interface ModelCardProps {
   tokenUnit?: TokenUnit
   showRechargePrice?: boolean
   perf?: ModelPerfBadgeData
-  usableGroups?: Record<string, string>
+  usableGroups?: Record<string, { desc: string; ratio: number }>
 }
 
 export const ModelCard = memo(function ModelCard(props: ModelCardProps) {

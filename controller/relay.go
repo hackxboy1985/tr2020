@@ -397,12 +397,33 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		}
 		service.AppendChannelAffinityAdminInfo(c, adminInfo)
 		other["admin_info"] = adminInfo
+		// 失败请求的请求体 / 响应体不写入 other：other 会随日志列表整体加载，
+		// 体积变大会放大查询与解析开销。请求体改写到提示词日志（prompt_log），
+		// 可复用 /api/log/:id/prompt 接口查询；上游响应体本身已在错误日志 content 中。
+		var requestBody string
+		if common.SavePromptEnabled {
+			// 总开关关闭时无需读取请求体（RequestBodyPreview 内部还有一次保护）
+			requestBody = service.RequestBodyPreview(c)
+		}
+		promptText := c.GetString(string(constant.ContextKeyPromptToSave))
 		startTime := common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)
 		if startTime.IsZero() {
 			startTime = time.Now()
 		}
 		useTimeSeconds := int(time.Since(startTime).Seconds())
-		model.RecordErrorLog(c, userId, channelId, modelName, tokenName, err.MaskSensitiveErrorWithStatusCode(), tokenId, useTimeSeconds, common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
+		logId := model.RecordErrorLog(c, userId, channelId, modelName, tokenName, err.MaskSensitiveErrorWithStatusCode(), tokenId, useTimeSeconds, common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
+		// 失败请求的请求体写入提示词日志，与成功请求同表（prompt_log）：
+		// 管理员失败后通常会立刻打开日志列表，必须立即可见，因此这里同步写入
+		// （EnqueuePromptLogSync），不走 5 秒批量队列，也避免队列满时丢失。
+		// 长度沿用现有配置 SavePromptBodyMaxBytes（写入前会再清洗 + 截断一次）；
+		// SavePromptEnabled 总开关仍然生效。
+		// 注意：失败请求不受 SavePromptUserVisible / token / 用户级 opt-in 限制，
+		// 否则管理员无法定位失败原因（需求明确要求失败时管理员可见请求内容）。
+		// 只要有请求体或提示词就落一条记录：失败场景通常拿不到 prompt 文本，
+		// 但管理员仍需要看到用户实际提交的请求内容。
+		if logId > 0 && (requestBody != "" || promptText != "") {
+			model.EnqueuePromptLogSync(logId, promptText, requestBody, "")
+		}
 	}
 
 }
@@ -866,8 +887,8 @@ func RelayTaskDelete(c *gin.Context) {
 
 	// 允许取消的状态：NOT_START, SUBMITTED, QUEUED（官方格式都是 queued）
 	if task.Status != model.TaskStatusNotStart &&
-	   task.Status != model.TaskStatusQueued &&
-	   task.Status != model.TaskStatusSubmitted {
+		task.Status != model.TaskStatusQueued &&
+		task.Status != model.TaskStatusSubmitted {
 		// 已完成/失败/已取消的任务不能取消
 		logger.LogInfo(c, fmt.Sprintf("[Cancel] 任务状态为 %s (%s)，无法取消，未调用上游", task.Status, task.Status.ToDoubaoStatus()))
 		c.JSON(http.StatusBadRequest, &dto.TaskError{

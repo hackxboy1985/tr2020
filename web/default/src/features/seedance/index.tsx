@@ -211,10 +211,10 @@ function AssetsTab() {
           const rawData = info.row.original.raw_data
           return (
             <Popover>
-              <PopoverTrigger asChild>
-                <Badge variant={variant} className='cursor-pointer'>
-                  {s}
-                </Badge>
+              <PopoverTrigger
+                render={<Badge variant={variant} className='cursor-pointer' />}
+              >
+                {s}
               </PopoverTrigger>
               <PopoverContent className='w-96 max-h-64 overflow-auto'>
                 <pre className='text-xs whitespace-pre-wrap break-all'>

@@ -50,22 +50,23 @@ func GetAllLogs(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	// Attach prompt_text for admin users
+	// Attach has_prompt_log for admin users
 	if common.SavePromptEnabled {
 		logIds := make([]int, 0, len(logs))
 		for _, l := range logs {
-			if l.Type == model.LogTypeConsume {
+			// 消费日志与错误日志都可能带提示词记录：
+			// 失败请求的请求体会写入 prompt_log（不再塞进 logs.other）。
+			if l.Type == model.LogTypeConsume || l.Type == model.LogTypeError {
 				logIds = append(logIds, l.Id)
 			}
 		}
 		if len(logIds) > 0 {
-			promptMap, err := model.SearchPromptLogsByLogIds(logIds)
+			// 优化：只查询是否存在提示词日志，不加载具体内容（点击时再按需加载）
+			existenceMap, err := model.CheckPromptLogsExistence(logIds)
 			if err == nil {
 				for _, l := range logs {
-					if pl, ok := promptMap[l.Id]; ok {
-						l.PromptText = pl.PromptText
-						l.RequestBody = pl.RequestBody
-						l.ResponseBody = pl.ResponseBody
+					if exists := existenceMap[l.Id]; exists {
+						l.HasPromptLog = true
 					}
 				}
 			}

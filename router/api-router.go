@@ -313,7 +313,7 @@ func SetApiRouter(router *gin.Engine) {
 		logRoute.GET("/self", middleware.UserAuth(), controller.GetUserLogs)
 		logRoute.GET("/self/search", middleware.UserAuth(), middleware.SearchRateLimit(), controller.SearchUserLogs)
 		logRoute.GET("/self/export", middleware.UserAuth(), controller.ExportUserLogs)
-			logRoute.GET("/:id/prompt", middleware.AdminAuth(), controller.GetPromptLog)
+		logRoute.GET("/:id/prompt", middleware.AdminAuth(), controller.GetPromptLog)
 
 		dataRoute := apiRouter.Group("/data")
 		dataRoute.GET("/", middleware.AdminAuth(), controller.GetAllQuotaDates)

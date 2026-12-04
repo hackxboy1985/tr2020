@@ -1,5 +1,5 @@
-import { useEffect, useState, useMemo } from 'react'
-import { useForm } from 'react-hook-form'
+import { useEffect, useState } from 'react'
+import { type Resolver, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -71,8 +71,14 @@ export function VideoChannelMutateDrawer({
   const { refresh } = useVideoChannels()
   const isEdit = !!currentRow
 
+  // zod 4 的 z.coerce/.default() 会让 schema 的输入类型与输出类型不同；表单实例以
+  // 校验后的输出类型（VideoChannelFormValues）运行，与提交/回填逻辑保持一致。
   const form = useForm<VideoChannelFormValues>({
-    resolver: zodResolver(videoChannelFormSchema),
+    resolver: zodResolver(videoChannelFormSchema) as Resolver<
+      VideoChannelFormValues,
+      unknown,
+      VideoChannelFormValues
+    >,
     defaultValues,
   })
 

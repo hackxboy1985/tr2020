@@ -127,7 +127,10 @@ export function CommonLogsFilterBar<TData>(
   ])
 
   const handleChange = useCallback(
-    (field: keyof CommonLogFilters, value: Date | string | undefined) => {
+    (
+      field: keyof CommonLogFilters,
+      value: Date | string | number | undefined
+    ) => {
       setFilters((prev) => ({ ...prev, [field]: value }))
     },
     []

@@ -2,6 +2,8 @@ package model
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -55,6 +57,12 @@ func promptLogBatchLoop() {
 		}
 		if err := LOG_DB.Create(&batch).Error; err != nil {
 			common.SysLog("failed to batch insert prompt logs: " + err.Error())
+			// 降级逐条写入：避免单条脏数据（非法字符、超长、唯一键冲突等）导致整批日志丢失
+			for _, entry := range batch {
+				if insertErr := LOG_DB.Create(entry).Error; insertErr != nil {
+					common.SysLog(fmt.Sprintf("failed to insert prompt log (log_id=%d): %s", entry.LogId, insertErr.Error()))
+				}
+			}
 		}
 		// Reset slice but keep underlying array capacity
 		batch = batch[:0]
@@ -88,12 +96,37 @@ func truncateText(text string, maxBytes int) string {
 	return text[:maxBytes]
 }
 
+// sanitizeTextForDB 清洗待落库文本，保证所有数据库都能写入：
+//   - 非法 UTF-8 字节序列会让 PostgreSQL / MySQL（utf8mb4）拒绝写入，
+//     批量插入时还会连累同一批的正常记录；
+//   - NUL 字节（0x00）是合法 UTF-8，但 PostgreSQL 的 text 明确拒绝。
+func sanitizeTextForDB(text string) string {
+	if !utf8.ValidString(text) {
+		text = strings.ToValidUTF8(text, "")
+	}
+	if strings.IndexByte(text, 0) >= 0 {
+		text = strings.ReplaceAll(text, "\x00", "")
+	}
+	return text
+}
+
 func truncatePromptText(text string) string {
-	return truncateText(text, promptLogMaxTextBytes)
+	return sanitizeTextForDB(truncateText(text, promptLogMaxTextBytes))
 }
 
 func truncateBodyText(text string) string {
-	return truncateText(text, common.SavePromptBodyMaxBytes)
+	return sanitizeTextForDB(truncateText(text, common.SavePromptBodyMaxBytes))
+}
+
+// newPromptLogEntry 构造统一的提示词日志记录（截断 + 清洗）。
+func newPromptLogEntry(logId int, promptText string, requestBody string, responseBody string) *PromptLog {
+	return &PromptLog{
+		LogId:        logId,
+		PromptText:   truncatePromptText(promptText),
+		RequestBody:  truncateBodyText(requestBody),
+		ResponseBody: truncateBodyText(responseBody),
+		CreatedAt:    common.GetTimestamp(),
+	}
 }
 
 // EnqueuePromptLog queues a prompt log entry for batch insert.
@@ -106,16 +139,26 @@ func EnqueuePromptLog(logId int, promptText string, requestBody string, response
 		return
 	}
 	select {
-	case promptLogChan <- &PromptLog{
-		LogId:        logId,
-		PromptText:   truncatePromptText(promptText),
-		RequestBody:  truncateBodyText(requestBody),
-		ResponseBody: truncateBodyText(responseBody),
-		CreatedAt:    common.GetTimestamp(),
-	}:
+	case promptLogChan <- newPromptLogEntry(logId, promptText, requestBody, responseBody):
 	default:
 		// Channel full, drop the entry silently to avoid blocking the request
 		common.SysLog("prompt log channel full, dropping entry")
+	}
+}
+
+// EnqueuePromptLogSync 同步写入一条提示词日志（失败请求专用）。
+//
+// 与 EnqueuePromptLog 的区别：不经过缓冲批量写队列，落库后立即对管理员日志列表可见。
+// 失败请求不是热路径，逐条同步插入的额外开销可以接受；同时避免批量队列的
+// 5 秒刷新延迟（管理员失败后立刻查看列表时 has_prompt_log 还是 false）
+// 和队列满时静默丢弃。SavePromptEnabled 总开关仍然生效。
+func EnqueuePromptLogSync(logId int, promptText string, requestBody string, responseBody string) {
+	if !common.SavePromptEnabled {
+		return
+	}
+	entry := newPromptLogEntry(logId, promptText, requestBody, responseBody)
+	if err := LOG_DB.Create(entry).Error; err != nil {
+		common.SysLog(fmt.Sprintf("failed to insert prompt log (log_id=%d): %s", logId, err.Error()))
 	}
 }
 
@@ -145,6 +188,9 @@ func GetPromptLogByLogId(logId int) (*PromptLog, error) {
 }
 
 // SearchPromptLogsByLogIds batch-fetches prompt logs by log IDs, returning a map keyed by log_id.
+//
+// Deprecated: 日志列表只应查询存在性（CheckPromptLogsExistence），避免加载大文本字段；
+// 具体内容请通过 GetPromptLogByLogId 按需加载。保留该函数供旧调用方兼容。
 func SearchPromptLogsByLogIds(logIds []int) (map[int]*PromptLog, error) {
 	if len(logIds) == 0 {
 		return nil, nil
@@ -157,6 +203,27 @@ func SearchPromptLogsByLogIds(logIds []int) (map[int]*PromptLog, error) {
 	result := make(map[int]*PromptLog, len(logs))
 	for _, l := range logs {
 		result[l.LogId] = l
+	}
+	return result, nil
+}
+
+// CheckPromptLogsExistence 批量检查提示词日志是否存在，返回 map[log_id]bool。
+// 列表查询只查 log_id，不加载大文本字段；点击时再按需加载具体内容。
+func CheckPromptLogsExistence(logIds []int) (map[int]bool, error) {
+	if len(logIds) == 0 {
+		return nil, nil
+	}
+	var existingLogIds []int
+	err := LOG_DB.Model(&PromptLog{}).
+		Select("log_id").
+		Where("log_id IN ?", logIds).
+		Pluck("log_id", &existingLogIds).Error
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[int]bool, len(existingLogIds))
+	for _, logId := range existingLogIds {
+		result[logId] = true
 	}
 	return result, nil
 }

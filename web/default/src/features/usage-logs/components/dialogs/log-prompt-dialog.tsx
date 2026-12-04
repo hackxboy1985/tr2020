@@ -16,9 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Check } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import {
   Dialog,
@@ -33,20 +33,12 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { formatTimestampToDate } from '@/lib/format'
 import type { UsageLog } from '../../data/schema'
+import { getPromptLog } from '../../api'
 
 interface LogPromptDialogProps {
   log: UsageLog
   open: boolean
   onOpenChange: (open: boolean) => void
-}
-
-interface PromptData {
-  id: number
-  log_id: number
-  prompt_text: string
-  request_body?: string
-  response_body?: string
-  created_at: number
 }
 
 export function LogPromptDialog({
@@ -56,49 +48,25 @@ export function LogPromptDialog({
 }: LogPromptDialogProps) {
   const { t } = useTranslation()
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
-  const [loading, setLoading] = useState(false)
-  const [promptData, setPromptData] = useState<PromptData | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (open && log?.id) {
-      // If prompt_text is already in the log, use it directly
-      if (log.prompt_text) {
-        setPromptData({
-          id: 0,
-          log_id: log.id,
-          prompt_text: log.prompt_text,
-          request_body: log.request_body,
-          response_body: log.response_body,
-          created_at: log.created_at,
-        })
-        setLoading(false)
-      } else {
-        // Otherwise fetch it separately
-        setLoading(true)
-        setError(null)
-        fetch(`/api/log/prompt/${log.id}`)
-          .then((res) => {
-            if (!res.ok) {
-              throw new Error('Failed to fetch prompt')
-            }
-            return res.json()
-          })
-          .then((data) => {
-            if (data.success && data.data) {
-              setPromptData(data.data)
-            } else {
-              setError(data.message || 'No prompt data available')
-            }
-            setLoading(false)
-          })
-          .catch((err) => {
-            setError(err.message || 'Failed to load prompt')
-            setLoading(false)
-          })
-      }
-    }
-  }, [open, log])
+  // 日志列表不再下发 prompt 内容（只返回 has_prompt_log），打开弹窗时按需加载
+  const {
+    data,
+    isLoading,
+    error: queryError,
+  } = useQuery({
+    queryKey: ['log-prompt', log.id],
+    queryFn: () => getPromptLog(log.id),
+    enabled: open && Boolean(log.id),
+    staleTime: 60_000,
+    retry: false,
+  })
+  const promptData = data?.success ? data.data : null
+  let error: string | null = null
+  if (queryError) {
+    error = queryError.message
+  } else if (data && !data.success) {
+    error = data.message || 'No prompt data available'
+  }
 
   const isTruncated = (promptData?.prompt_text?.length ?? 0) >= 64000
 
@@ -114,7 +82,7 @@ export function LogPromptDialog({
         </DialogHeader>
 
         <div className='min-h-0 flex-1 overflow-hidden'>
-          {loading ? (
+          {isLoading ? (
             <div className='flex items-center justify-center py-12'>
               <div className='animate-spin rounded-full h-8 w-8 border-b-2 border-primary' />
             </div>
@@ -127,27 +95,29 @@ export function LogPromptDialog({
             <div className='min-h-0 h-full space-y-4 flex flex-col'>
               <ScrollArea className='min-h-0 flex-1'>
                 <div className='space-y-4'>
-                  <div className='bg-muted/50 rounded-md border p-4 relative'>
-                    <div className='text-xs font-semibold text-muted-foreground mb-2'>{t('Prompt')}</div>
-                    <Button
-                      variant='ghost'
-                      size='sm'
-                      className='absolute top-2 right-2 h-8 w-8 p-0'
-                      onClick={() =>
-                        copyToClipboard(promptData?.prompt_text || '')
-                      }
-                      title={t('Copy to clipboard')}
-                    >
-                      {copiedText === promptData?.prompt_text ? (
-                        <Check className='size-4 text-green-600' />
-                      ) : (
-                        <Copy className='size-4' />
-                      )}
-                    </Button>
-                    <pre className='pr-10 whitespace-pre-wrap break-words text-sm font-mono leading-relaxed'>
-                      {promptData?.prompt_text || t('No prompt content')}
-                    </pre>
-                  </div>
+                  {promptData?.prompt_text && (
+                    <div className='bg-muted/50 rounded-md border p-4 relative'>
+                      <div className='text-xs font-semibold text-muted-foreground mb-2'>{t('Prompt')}</div>
+                      <Button
+                        variant='ghost'
+                        size='sm'
+                        className='absolute top-2 right-2 h-8 w-8 p-0'
+                        onClick={() =>
+                          copyToClipboard(promptData?.prompt_text || '')
+                        }
+                        title={t('Copy to clipboard')}
+                      >
+                        {copiedText === promptData?.prompt_text ? (
+                          <Check className='size-4 text-green-600' />
+                        ) : (
+                          <Copy className='size-4' />
+                        )}
+                      </Button>
+                      <pre className='pr-10 whitespace-pre-wrap break-words text-sm font-mono leading-relaxed'>
+                        {promptData?.prompt_text}
+                      </pre>
+                    </div>
+                  )}
 
                   {promptData?.request_body && (
                     <div className='bg-muted/50 rounded-md border p-4 relative'>

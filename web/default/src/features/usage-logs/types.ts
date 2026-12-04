@@ -185,6 +185,10 @@ export interface LogOtherData {
   task_log_source?: string
   task_id?: string
   upstream_task_id?: string
+  // Video request/response + task recalculation fields stored in `other`
+  response_body?: string
+  actual_quota?: number
+  pre_consumed_quota?: number
   reason?: string
   // Subscription billing fields
   subscription_plan_id?: string
@@ -336,7 +340,6 @@ export interface GetTaskLogsParams {
   start_timestamp?: number
   end_timestamp?: number
   upstream_task_id?: string
-}
 }
 
 // ============================================================================

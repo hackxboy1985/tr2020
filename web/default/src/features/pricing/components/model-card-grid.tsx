@@ -34,7 +34,7 @@ export interface ModelCardGridProps {
   usdExchangeRate?: number
   tokenUnit?: TokenUnit
   showRechargePrice?: boolean
-  usableGroups?: Record<string, string>
+  usableGroups?: Record<string, { desc: string; ratio: number }>
 }
 
 export function ModelCardGrid(props: ModelCardGridProps) {

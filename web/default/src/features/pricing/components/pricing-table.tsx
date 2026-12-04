@@ -47,7 +47,7 @@ export interface PricingTableProps {
   tokenUnit?: TokenUnit
   showRechargePrice?: boolean
   onModelClick?: (modelName: string) => void
-  usableGroups?: Record<string, string>
+  usableGroups?: Record<string, { desc: string; ratio: number }>
 }
 
 export function PricingTable(props: PricingTableProps) {

@@ -51,7 +51,7 @@ export interface PricingColumnsOptions {
   priceRate?: number
   usdExchangeRate?: number
   showRechargePrice?: boolean
-  usableGroups?: Record<string, string>
+  usableGroups?: Record<string, { desc: string; ratio: number }>
 }
 
 function renderLimitedTags(

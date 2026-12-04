@@ -77,7 +77,6 @@ function Pagination({
   total,
   pageSize,
   onPageChange,
-  t,
 }: {
   page: number
   total: number

@@ -36,7 +36,7 @@ import {
 const route = getRouteApi('/_authenticated/usage-logs/$section')
 
 type TaskLikeLogCategory = Extract<LogCategory, 'drawing' | 'task'>
-type TaskLogsFilters = DrawingLogFilters | TaskLogFilters
+type TaskLogsFilters = DrawingLogFilters & TaskLogFilters
 
 interface TaskLogsFilterBarProps<TData> {
   table: Table<TData>

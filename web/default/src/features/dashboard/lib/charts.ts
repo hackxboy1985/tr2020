@@ -29,6 +29,11 @@ import type {
 } from '@/features/dashboard/types'
 
 type TFunction = (key: string) => string
+type TooltipTitle = {
+  value?: string | number
+  [key: string]: unknown
+}
+
 type TooltipLineItem = {
   key: string
   value: string | number
@@ -1180,7 +1185,7 @@ export function processTokenChartData(
           ],
         },
         dimension: {
-          updateTitle: (title, data?: unknown) => {
+          updateTitle: (title: TooltipTitle | undefined, data?: unknown) => {
             const dimensionInfo = Array.isArray(data)
               ? (data[0] as {
                   value?: string | number
