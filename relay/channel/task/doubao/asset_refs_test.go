@@ -40,6 +40,60 @@ func TestAssetRefTaskErrorShape(t *testing.T) {
 	}
 }
 
+// 素材仍在同步中（超时）→ 可重试：409 + asset_not_ready，且保留 Retry-After 语义。
+func TestAssetRefTaskErrorNotReadyReturnsConflict(t *testing.T) {
+	inner := fmt.Errorf("%w (status=processing): asset-467f55387dadaf8e03d48fdc", service.ErrAssetNotReady)
+	taskErr := assetRefTaskError(&assetRefError{ref: "asset://asset-467f55387dadaf8e03d48fdc", err: inner})
+	if taskErr.StatusCode != http.StatusConflict {
+		t.Fatalf("status = %d, want %d", taskErr.StatusCode, http.StatusConflict)
+	}
+	if taskErr.Code != "asset_not_ready" {
+		t.Fatalf("code = %q, want asset_not_ready", taskErr.Code)
+	}
+	if !taskErr.LocalError {
+		t.Fatalf("asset error must be LocalError to avoid channel error processing")
+	}
+	if taskErr.Error == nil {
+		t.Fatalf("Error must be non-nil")
+	}
+	body, ok := taskErr.ResponseBody.(map[string]interface{})
+	if !ok {
+		t.Fatalf("ResponseBody must be a map")
+	}
+	if body["code"] != "asset_not_ready" || body["type"] != "Conflict" {
+		t.Fatalf("unexpected body: %+v", body)
+	}
+	if body["param"] != nil {
+		t.Fatalf("param must be nil")
+	}
+}
+
+// 素材终态失败 → 仍返回 400 InvalidParameter（不可重试）。
+func TestAssetRefTaskErrorFailedStaysBadRequest(t *testing.T) {
+	inner := fmt.Errorf("%w (status=failed): asset-x", service.ErrAssetNotReady)
+	taskErr := assetRefTaskError(&assetRefError{ref: "asset://asset-x", err: inner})
+	if taskErr.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", taskErr.StatusCode, http.StatusBadRequest)
+	}
+	if taskErr.Code != "InvalidParameter" {
+		t.Fatalf("code = %q, want InvalidParameter", taskErr.Code)
+	}
+	body, ok := taskErr.ResponseBody.(map[string]interface{})
+	if !ok {
+		t.Fatalf("ResponseBody must be a map")
+	}
+	if body["code"] != "InvalidParameter" || body["type"] != "BadRequest" {
+		t.Fatalf("unexpected body: %+v", body)
+	}
+}
+
+// Retry-After 建议值与文档建议的素材查询节奏一致。
+func TestAssetNotReadyRetryAfter(t *testing.T) {
+	if assetNotReadyRetryAfterSeconds != 2 {
+		t.Fatalf("assetNotReadyRetryAfterSeconds = %d, want 2", assetNotReadyRetryAfterSeconds)
+	}
+}
+
 func TestRewriteTaskRequestAssetRefs(t *testing.T) {
 	resolve := func(raw string) (string, error) {
 		switch raw {

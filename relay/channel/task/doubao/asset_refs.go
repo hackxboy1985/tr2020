@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -12,6 +13,14 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
+)
+
+const (
+	// assetNotReadyCode 素材仍在跨渠道同步中（可重试）时返回给下游的错误码，与客户文档口径一致。
+	assetNotReadyCode = "asset_not_ready"
+	// assetNotReadyRetryAfterSeconds 可重试场景返回的 Retry-After（秒），
+	// 与上游文档建议的“约 2 秒查询一次素材状态”对齐。
+	assetNotReadyRetryAfterSeconds = 2
 )
 
 // assetRefError 携带出错的具体 asset 引用，便于返回给下游明确的 asset id。
@@ -63,7 +72,12 @@ func resolveAssetRefsForChannel(c *gin.Context, info *relaycommon.RelayInfo, req
 
 	changed, err := rewriteTaskRequestAssetRefs(req, resolve)
 	if err != nil {
-		return assetRefTaskError(err)
+		taskErr := assetRefTaskError(err)
+		if taskErr.StatusCode == http.StatusConflict {
+			// 素材还在同步中：返回可重试语义，下游按 Retry-After 稍后重试
+			c.Header("Retry-After", strconv.Itoa(assetNotReadyRetryAfterSeconds))
+		}
+		return taskErr
 	}
 	if changed {
 		// 覆盖 context 中的请求，后续 BuildRequestBody 会取到改写后的版本
@@ -75,7 +89,9 @@ func resolveAssetRefsForChannel(c *gin.Context, info *relaycommon.RelayInfo, req
 
 // assetRefTaskError 资产解析失败 → 下游约定结构：
 //
-//	{"code":"InvalidParameter","message":"asset not ready (status=failed): <id>","param":null,"type":"BadRequest"}
+//	素材仍在同步中（可重试）：HTTP 409 + Retry-After，
+//	{"code":"asset_not_ready","message":"asset not ready (status=processing): <id>","param":null,"type":"Conflict"}
+//	其他资产问题（终态/配置问题）：HTTP 400 + {"code":"InvalidParameter",...}
 func assetRefTaskError(err error) *dto.TaskError {
 	var refErr *assetRefError
 	ref := ""
@@ -87,6 +103,10 @@ func assetRefTaskError(err error) *dto.TaskError {
 	if strings.Contains(err.Error(), "status=processing") {
 		status = "processing"
 	}
+	code := "InvalidParameter"
+	statusCode := http.StatusBadRequest
+	// 沿用既有错误体约定：type 不带空格（BadRequest / Conflict），与下游现有解析保持一致。
+	errorType := "BadRequest"
 	message := fmt.Sprintf("asset not ready (status=%s): %s", status, assetID)
 	switch {
 	case errors.Is(err, service.ErrAssetNotFound):
@@ -95,23 +115,30 @@ func assetRefTaskError(err error) *dto.TaskError {
 		message = fmt.Sprintf("asset requires re-verification (status=failed): %s", assetID)
 	case errors.Is(err, service.ErrAssetNotSynced), errors.Is(err, service.ErrAssetNotReady):
 		message = fmt.Sprintf("asset not ready (status=%s): %s", status, assetID)
+		// 素材还在同步中：可重试（客户文档约定 409 asset_not_ready + Retry-After）；
+		// failed 是终态，保持 400 InvalidParameter。
+		if status == "processing" {
+			code = assetNotReadyCode
+			statusCode = http.StatusConflict
+			errorType = "Conflict"
+		}
 	}
 
 	common.SysError(fmt.Sprintf("[Doubao Video] asset ref resolution failed: asset=%s err=%v", assetID, err))
 	return &dto.TaskError{
-		Code:       "InvalidParameter",
+		Code:       code,
 		Message:    message,
-		StatusCode: http.StatusBadRequest,
+		StatusCode: statusCode,
 		// LocalError: 素材引用问题不是渠道故障，不应触发渠道错误处理/自动封禁
 		LocalError: true,
 		// Error 必须非空：controller/relay.go 会用 taskErr.Error 构造 OpenAI 错误，
 		// 为 nil 时 NewOpenAIError 内 err.Error() 会 panic
 		Error: err,
 		ResponseBody: map[string]interface{}{
-			"code":    "InvalidParameter",
+			"code":    code,
 			"message": message,
 			"param":   nil,
-			"type":    "BadRequest",
+			"type":    errorType,
 		},
 	}
 }

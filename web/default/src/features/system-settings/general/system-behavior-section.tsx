@@ -47,6 +47,11 @@ const behaviorSchema = z.object({
   DefaultCollapseSidebar: z.boolean(),
   DemoSiteEnabled: z.boolean(),
   SelfUseModeEnabled: z.boolean(),
+  'asset_setting.asset_sync_wait_seconds': z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(3600),
 })
 
 type BehaviorFormValues = z.infer<typeof behaviorSchema>
@@ -168,6 +173,32 @@ export function SystemBehaviorSection({
                   />
                 </FormControl>
               </SettingsSwitchItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name='asset_setting.asset_sync_wait_seconds'
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>
+                  {t('Cross-Channel Asset Sync Wait (Seconds)')}
+                </FormLabel>
+                <FormControl>
+                  <Input
+                    type='number'
+                    min='1'
+                    max='3600'
+                    {...safeNumberFieldProps(field)}
+                  />
+                </FormControl>
+                <FormDescription>
+                  {t(
+                    'Maximum seconds to wait for an auto-registered asset to become ready on the target channel. Defaults to 120 and applies per task submit.'
+                  )}
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
             )}
           />
         </SettingsForm>

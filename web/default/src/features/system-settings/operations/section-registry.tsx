@@ -37,6 +37,8 @@ const OPERATIONS_SECTIONS = [
           DefaultCollapseSidebar: settings.DefaultCollapseSidebar,
           DemoSiteEnabled: settings.DemoSiteEnabled,
           SelfUseModeEnabled: settings.SelfUseModeEnabled,
+          'asset_setting.asset_sync_wait_seconds':
+            settings['asset_setting.asset_sync_wait_seconds'] ?? 120,
         }}
       />
     ),
@@ -102,7 +104,9 @@ const OPERATIONS_SECTIONS = [
         defaultEnabled={Boolean(settings.LogConsumeEnabled)}
         defaultSavePromptEnabled={Boolean(settings.SavePromptEnabled)}
         defaultSavePromptUserVisible={Boolean(settings.SavePromptUserVisible)}
-        defaultSavePromptBodyMaxBytes={Number(settings.SavePromptBodyMaxBytes) || 500}
+        defaultSavePromptBodyMaxBytes={
+          Number(settings.SavePromptBodyMaxBytes) || 500
+        }
       />
     ),
   },
