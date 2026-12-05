@@ -27,9 +27,11 @@ func (SeedanceAssetGroup) TableName() string {
 
 // SeedanceAsset 素材
 type SeedanceAsset struct {
-	ID              int64  `json:"id" gorm:"primaryKey;autoIncrement"`
-	UserID          int    `json:"user_id" gorm:"index"`
-	ChannelID       int    `json:"channel_id" gorm:"index"`
+	ID     int64 `json:"id" gorm:"primaryKey;autoIncrement;index:idx_seedance_asset_channel_created,priority:4"`
+	UserID int   `json:"user_id" gorm:"index"`
+	// 资产同步健康巡检/兜底刷新按下述条件扫描，走复合索引避免全表扫描：
+	// WHERE channel_id = ? AND deleted_at = 0 AND created_at >= ? ORDER BY created_at, id
+	ChannelID       int    `json:"channel_id" gorm:"index;index:idx_seedance_asset_channel_created,priority:1"`
 	UpstreamAssetID string `json:"upstream_asset_id" gorm:"type:varchar(191);index"`
 	UpstreamGroupID string `json:"upstream_group_id" gorm:"type:varchar(191);index"`
 	Name            string `json:"name" gorm:"type:varchar(255)"`
@@ -37,9 +39,9 @@ type SeedanceAsset struct {
 	SourceURL       string `json:"source_url" gorm:"type:text"`
 	Status          string `json:"status" gorm:"type:varchar(30);index"` // Processing / Active / Failed
 	RawData         string `json:"raw_data" gorm:"type:text"`
-	CreatedAt       int64  `json:"created_at" gorm:"autoCreateTime"`
+	CreatedAt       int64  `json:"created_at" gorm:"autoCreateTime;index:idx_seedance_asset_channel_created,priority:3"`
 	UpdatedAt       int64  `json:"updated_at" gorm:"autoUpdateTime"`
-	DeletedAt       int64  `json:"deleted_at" gorm:"index;default:0"`
+	DeletedAt       int64  `json:"deleted_at" gorm:"index;default:0;index:idx_seedance_asset_channel_created,priority:2"`
 }
 
 func (SeedanceAsset) TableName() string {
@@ -271,12 +273,17 @@ func UpdateSeedanceAssetGroupRaw(id int64, name, description, rawData string) er
 }
 
 // ListSeedanceAssetsForHealth 返回渠道在 since（unix 秒）之后创建的素材绑定，供资产同步健康巡检使用。
+//
+// 巡检每分钟对每个 DoubaoVideo 渠道执行一次，只取判定需要的列（不要 SELECT *：
+// raw_data / source_url 是 TEXT，会显著放大扫描与回表开销）；过滤+排序走
+// idx_seedance_asset_channel_created (channel_id, deleted_at, created_at, id)。
 func ListSeedanceAssetsForHealth(channelID int, since int64, limit int) ([]*SeedanceAsset, error) {
 	if limit <= 0 || limit > 2000 {
 		limit = 1000
 	}
 	var assets []*SeedanceAsset
-	err := DB.Where("channel_id = ? AND deleted_at = 0 AND created_at >= ? AND source_url <> ''", channelID, since).
+	err := DB.Select("id, channel_id, upstream_asset_id, source_url, status, created_at").
+		Where("channel_id = ? AND deleted_at = 0 AND created_at >= ? AND source_url <> ''", channelID, since).
 		Order("created_at asc, id asc").
 		Limit(limit).
 		Find(&assets).Error
