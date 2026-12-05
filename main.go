@@ -127,6 +127,9 @@ func main() {
 	// Asset sync health task: detect stuck Processing/Failed asset syncs, alert/disable DoubaoVideo channels
 	service.StartAssetSyncHealthTask()
 
+	// Asset status reconcile task: converge stale Processing bindings beyond the health check window
+	service.StartSeedanceAssetReconcileTask()
+
 	// Wire task polling adaptor factory (breaks service -> relay import cycle)
 	service.GetTaskAdaptorFunc = func(platform constant.TaskPlatform) service.TaskPollingAdaptor {
 		a := relay.GetTaskAdaptor(platform)

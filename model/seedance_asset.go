@@ -290,5 +290,24 @@ func ListSeedanceAssetsForHealth(channelID int, since int64, limit int) ([]*Seed
 	return assets, err
 }
 
+// ListStaleProcessingSeedanceAssets 查询渠道内创建早于 before（unix 秒）且仍处于
+// Processing 的素材绑定，供"兜底刷新"任务使用。
+//
+// 与 ListSeedanceAssetsForHealth 的区别：这里不设"最近 N 分钟"统计窗口下界，
+// 只要超过等待预算还没收敛的都会被扫到（最老的优先），保证上游故障期间积压、
+// 长时间没人轮询的存量绑定也能最终收敛。
+func ListStaleProcessingSeedanceAssets(channelID int, before int64, limit int) ([]*SeedanceAsset, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	var assets []*SeedanceAsset
+	err := DB.Select("id, channel_id, upstream_asset_id, status, created_at").
+		Where("channel_id = ? AND deleted_at = 0 AND status = ? AND created_at <= ?", channelID, "Processing", before).
+		Order("created_at asc, id asc").
+		Limit(limit).
+		Find(&assets).Error
+	return assets, err
+}
+
 // ensure common import used
 var _ = common.Marshal

@@ -542,6 +542,8 @@ func SeedanceCreateAsset(c *gin.Context) {
 
 // GET /api/seedance/assets
 func SeedanceListAssets(c *gin.Context) {
+	// 列表只读本地库：顺手触发一次后台兜底收敛，避免长期无人轮询时 Processing 永不刷新
+	service.TriggerSeedanceAssetReconcile()
 	userID := c.GetInt("id")
 	pageInfo := common.GetPageQuery(c)
 	groupID := c.Query("group_id")
@@ -1031,6 +1033,8 @@ func SeedanceAdminListAssetGroups(c *gin.Context) {
 
 // GET /api/admin/seedance/assets
 func SeedanceAdminListAssets(c *gin.Context) {
+	// 后台列表同样只读本地库：触发一次兜底收敛
+	service.TriggerSeedanceAssetReconcile()
 	pageInfo := common.GetPageQuery(c)
 	userIDFilter, _ := strconv.Atoi(c.Query("user_id"))
 	channelIDFilter, _ := strconv.Atoi(c.Query("channel_id"))
