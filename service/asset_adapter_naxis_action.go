@@ -449,14 +449,38 @@ func (a *NaxisActionAssetAdapter) doAction(action string, extraQuery url.Values,
 	return naxisDoRequest(a.baseURL, a.token, http.MethodPost, a.actionPath+"?"+query.Encode(), nil, payload)
 }
 
-// parseNaxisActionResult 解析 {ResponseMetadata, Result} 外壳中的 Result
+// parseNaxisActionResult 解析 {ResponseMetadata, Result} 外壳中的 Result。
+//
+// 火山方舟 Action 入口在业务失败时仍返回 HTTP 2xx，错误只体现在 ResponseMetadata.Error 里。
+// 若只看 HTTP 状态码，这类响应会一路解析出空 Id，最终退化成 "returned empty id"，
+// 把上游真实的错误码和原因吞掉。所以这里先判 ResponseMetadata.Error。
 func parseNaxisActionResult[T any](respBody []byte) (*T, error) {
 	var envelope struct {
+		ResponseMetadata struct {
+			Error struct {
+				Code    string `json:"Code"`
+				Message string `json:"Message"`
+			} `json:"Error"`
+		} `json:"ResponseMetadata"`
 		Result T `json:"Result"`
 	}
 	if err := common.Unmarshal(respBody, &envelope); err != nil {
 		return nil, fmt.Errorf("naxis parse action result failed: %w", err)
 	}
+
+	metaErr := envelope.ResponseMetadata.Error
+	code := strings.TrimSpace(metaErr.Code)
+	message := strings.TrimSpace(metaErr.Message)
+	if code != "" || message != "" {
+		if code != "" && message != "" {
+			return nil, fmt.Errorf("naxis upstream error: %s: %s", code, message)
+		}
+		if message != "" {
+			return nil, fmt.Errorf("naxis upstream error: %s", message)
+		}
+		return nil, fmt.Errorf("naxis upstream error: %s", code)
+	}
+
 	return &envelope.Result, nil
 }
 

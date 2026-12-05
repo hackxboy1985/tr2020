@@ -126,6 +126,32 @@ func TestNaxisActionCreateAssetFillsFromGet(t *testing.T) {
 	}
 }
 
+// 火山方舟 Action 入口业务失败仍回 HTTP 2xx：错误只体现在 ResponseMetadata.Error，
+// 适配器必须透出上游真实错误码/原因，而不是退化成 "returned empty id"。
+func TestNaxisActionCreateAssetRejected(t *testing.T) {
+	adapter := newNaxisActionTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		if action := naxisActionOf(t, r); action != "CreateAsset" {
+			t.Fatalf("unexpected action: %s", action)
+		}
+		_, _ = io.WriteString(w, `{"ResponseMetadata":{"RequestId":"202612041250173487283948268d9d6","Action":"CreateAsset","Version":"2024-01-01","Service":"ark","Region":"cn-beijing","Error":{"Code":"AssetCreateRejected","Message":"上游错误: provider request invalid"}},"Result":{"Error":{"Code":"AssetCreateRejected","Message":"上游错误: provider request invalid"},"GroupId":"207","LocalAssetId":85362}}`)
+	})
+
+	_, err := adapter.CreateAsset(CreateAssetRequest{
+		GroupID:   "207",
+		URL:       "https://cdn.example.com/a.jpg",
+		AssetType: "image",
+	})
+	if err == nil {
+		t.Fatalf("expected upstream error, got nil")
+	}
+	if !strings.Contains(err.Error(), "AssetCreateRejected") || !strings.Contains(err.Error(), "provider request invalid") {
+		t.Fatalf("expected upstream error code and message, got %v", err)
+	}
+	if strings.Contains(err.Error(), "empty id") {
+		t.Fatalf("must not degrade to empty id, got %v", err)
+	}
+}
+
 func TestNaxisActionUpdateAndDeleteActions(t *testing.T) {
 	seen := map[string]map[string]interface{}{}
 	adapter := newNaxisActionTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
