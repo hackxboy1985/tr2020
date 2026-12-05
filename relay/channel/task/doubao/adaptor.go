@@ -49,6 +49,7 @@ type requestPayload struct {
 	ReturnLastFrame       *dto.BoolValue `json:"return_last_frame,omitempty"`
 	ServiceTier           string         `json:"service_tier,omitempty"`
 	ExecutionExpiresAfter *dto.IntValue  `json:"execution_expires_after,omitempty"`
+	Priority              *dto.IntValue  `json:"priority,omitempty"`
 	GenerateAudio         *dto.BoolValue `json:"generate_audio,omitempty"`
 	Draft                 *dto.BoolValue `json:"draft,omitempty"`
 	Tools                 []struct {
@@ -127,6 +128,9 @@ type TaskAdaptor struct {
 	// enforceOfficialVideoURL 是否强制成片地址必须是火山官方域名（.volces.com）。
 	// 仅 n-axis 上游开启：老咪咕 gateway / sdos2 等保持原有行为，避免误伤。
 	enforceOfficialVideoURL bool
+	// priorityPolicy 渠道级执行优先级策略（开关 + 缺省值），Init 时从渠道「其他设置」解析。
+	// 零值等价于「开启 + 内置缺省 5」。
+	priorityPolicy taskPriorityPolicy
 }
 
 func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
@@ -147,6 +151,23 @@ func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
 	common.SysLog(fmt.Sprintf("[Init] asset_upstream_version=%s", settings.AssetUpstreamVersion))
 	common.SysLog(fmt.Sprintf("[Init] doubao_video_generate_path=%s", settings.DoubaoVideoGeneratePath))
 	common.SysLog(fmt.Sprintf("[Init] doubao_video_fetch_path=%s", settings.DoubaoVideoFetchPath))
+
+	// 执行优先级渠道策略：默认开启、缺省 5；可在渠道「其他设置」JSON 中
+	// 用 doubao_priority_enabled / doubao_default_priority 覆盖。
+	a.priorityPolicy = taskPriorityPolicy{}
+	if settings.DoubaoPriorityEnabled != nil && !*settings.DoubaoPriorityEnabled {
+		a.priorityPolicy.disabled = true
+	}
+	if settings.DoubaoDefaultPriority != nil {
+		if v := *settings.DoubaoDefaultPriority; v < MinTaskPriority || v > MaxTaskPriority {
+			common.SysLog(fmt.Sprintf("[Init] doubao_default_priority=%d 超出 [%d,%d]，回退内置缺省 %d",
+				v, MinTaskPriority, MaxTaskPriority, DefaultTaskPriority))
+		} else {
+			a.priorityPolicy.defaultPriority = lo.ToPtr(v)
+		}
+	}
+	common.SysLog(fmt.Sprintf("[Init] doubao_priority_enabled=%v default_priority=%d",
+		!a.priorityPolicy.disabled, a.priorityPolicy.effectiveDefault()))
 
 	// 优先使用显式配置的路径
 	a.videoGeneratePath = settings.DoubaoVideoGeneratePath
@@ -602,6 +623,13 @@ func (a *TaskAdaptor) convertToRequestPayload(req *relaycommon.TaskSubmitReq) (*
 		if resolution := ResolveVideoResolution(req); resolution != "" {
 			r.Resolution = resolution
 		}
+	}
+
+	// 执行优先级：渠道开关关闭时不下发；开启时合法值（根级优先，其次 metadata）
+	// 原样透传、未传按渠道缺省值（默认 5）兜底、非法值（越界/小数/非数字）
+	// 降级为 0 透传，不阻断请求。
+	if priority, ok := a.priorityPolicy.resolve(req); ok {
+		r.Priority = lo.ToPtr(dto.IntValue(priority))
 	}
 
 	// Re-merge image items extracted during parsing.

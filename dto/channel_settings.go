@@ -46,6 +46,13 @@ type ChannelOtherSettings struct {
 	// 查询接口: 默认 /api/v3/contents/generations/tasks，中转填 /v1/videos （后面自动拼 /{task_id}）
 	DoubaoVideoGeneratePath string `json:"doubao_video_generate_path,omitempty"`
 	DoubaoVideoFetchPath    string `json:"doubao_video_fetch_path,omitempty"`
+	// DoubaoPriorityEnabled 渠道级开关：豆包视频任务是否下发执行优先级（Ark priority 参数）。
+	// 未配置（nil）或 true：开启——下游传合法值原样透传、未传按缺省值补齐、非法值降级为 0；
+	// 显式 false：关闭——忽略下游 priority，上游请求不带该字段（适用于严格校验字段的中转上游）。
+	DoubaoPriorityEnabled *bool `json:"doubao_priority_enabled,omitempty"`
+	// DoubaoDefaultPriority 下游未传 priority 时下发的缺省值，范围 [0,9]。
+	// 未配置（nil）使用内置缺省 5；配置越界时忽略并回退内置缺省。
+	DoubaoDefaultPriority *int `json:"doubao_default_priority,omitempty"`
 	// Seedance Gateway 素材库/人脸认证服务地址，例如 https://sd.dawnloadai.com:9444
 	SeedanceAssetBaseUrl string `json:"seedance_asset_base_url,omitempty"`
 	// SeedanceRelayMode 为 true 时，素材接口调用下游 new-api 路径（/api/seedance/assets 等）

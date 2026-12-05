@@ -682,18 +682,23 @@ type TaskRelayInfo struct {
 }
 
 type TaskSubmitReq struct {
-	Prompt         string                   `json:"prompt"`
-	Model          string                   `json:"model,omitempty"`
-	Mode           string                   `json:"mode,omitempty"`
-	Image          string                   `json:"image,omitempty"`
-	Images         []string                 `json:"images,omitempty"`
-	Size           string                   `json:"size,omitempty"`
-	Duration       int                      `json:"duration,omitempty"`
-	Seconds        string                   `json:"seconds,omitempty"`
-	InputReference string                   `json:"input_reference,omitempty"`
-	Metadata       map[string]interface{}   `json:"metadata,omitempty"`
+	Prompt         string                 `json:"prompt"`
+	Model          string                 `json:"model,omitempty"`
+	Mode           string                 `json:"mode,omitempty"`
+	Image          string                 `json:"image,omitempty"`
+	Images         []string               `json:"images,omitempty"`
+	Size           string                 `json:"size,omitempty"`
+	Duration       int                    `json:"duration,omitempty"`
+	Seconds        string                 `json:"seconds,omitempty"`
+	InputReference string                 `json:"input_reference,omitempty"`
+	Metadata       map[string]interface{} `json:"metadata,omitempty"`
+	// Priority 执行优先级（豆包/Ark 视频任务参数）：取值 [0,9]，越大越优先。
+	// 用 json.RawMessage 承接下游原值：可选参数不应因为写错（越界/小数/非数字）
+	// 就把整个任务提交打成 400，适配器会把非法值降级为 0 透传。
+	// nil / null 表示下游未传，适配器按缺省值 5（DefaultTaskPriority）兜底。
+	Priority json.RawMessage `json:"priority,omitempty"`
 	// Ark 原生格式：content[] 数组，兼容直接透传
-	Content        []map[string]interface{} `json:"content,omitempty"`
+	Content []map[string]interface{} `json:"content,omitempty"`
 }
 
 func (t *TaskSubmitReq) GetPrompt() string {
