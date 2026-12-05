@@ -270,5 +270,18 @@ func UpdateSeedanceAssetGroupRaw(id int64, name, description, rawData string) er
 	return DB.Model(&SeedanceAssetGroup{}).Where("id = ?", id).Updates(updates).Error
 }
 
+// ListSeedanceAssetsForHealth 返回渠道在 since（unix 秒）之后创建的素材绑定，供资产同步健康巡检使用。
+func ListSeedanceAssetsForHealth(channelID int, since int64, limit int) ([]*SeedanceAsset, error) {
+	if limit <= 0 || limit > 2000 {
+		limit = 1000
+	}
+	var assets []*SeedanceAsset
+	err := DB.Where("channel_id = ? AND deleted_at = 0 AND created_at >= ? AND source_url <> ''", channelID, since).
+		Order("created_at asc, id asc").
+		Limit(limit).
+		Find(&assets).Error
+	return assets, err
+}
+
 // ensure common import used
 var _ = common.Marshal

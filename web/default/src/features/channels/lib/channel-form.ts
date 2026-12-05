@@ -25,6 +25,60 @@ import {
 import type { Channel } from '../types'
 
 // ============================================================================
+// Asset Sync Health Monitoring (DoubaoVideo channel type only)
+// ============================================================================
+
+/** DoubaoVideo channel type id. */
+export const DOUBAO_VIDEO_CHANNEL_TYPE = 54
+
+/** Asset statuses that can be treated as abnormal. "Failed" only alerts. */
+export const ASSET_SYNC_ABNORMAL_STATUS_OPTIONS = [
+  'Processing',
+  'Failed',
+] as const
+export type AssetSyncAbnormalStatus =
+  (typeof ASSET_SYNC_ABNORMAL_STATUS_OPTIONS)[number]
+
+export const DEFAULT_ASSET_SYNC_ABNORMAL_STATUSES: AssetSyncAbnormalStatus[] = [
+  'Processing',
+]
+export const ASSET_SYNC_DEFAULT_ALERT_THRESHOLD = 5
+export const ASSET_SYNC_DEFAULT_DISABLE_THRESHOLD = 10
+export const ASSET_SYNC_DEFAULT_WINDOW_MINUTES = 30
+export const ASSET_SYNC_DEFAULT_ALERT_COOLDOWN_MINUTES = 5
+
+export const ASSET_SYNC_ABNORMAL_STATUS_LABELS: Record<
+  AssetSyncAbnormalStatus,
+  string
+> = {
+  Processing: 'Processing',
+  Failed: 'Failed',
+}
+
+function toPositiveInt(value: unknown, fallback: number): number {
+  const parsed = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(parsed)) return fallback
+  const rounded = Math.trunc(parsed)
+  return rounded > 0 ? rounded : fallback
+}
+
+export function normalizeAssetSyncAbnormalStatuses(
+  value: unknown
+): AssetSyncAbnormalStatus[] {
+  const raw = Array.isArray(value) ? value : []
+  const normalized = ASSET_SYNC_ABNORMAL_STATUS_OPTIONS.filter((status) =>
+    raw.some(
+      (item) =>
+        typeof item === 'string' &&
+        item.trim().toLowerCase() === status.toLowerCase()
+    )
+  )
+  return normalized.length > 0
+    ? normalized
+    : [...DEFAULT_ASSET_SYNC_ABNORMAL_STATUSES]
+}
+
+// ============================================================================
 // Form Validation Schema
 // ============================================================================
 
@@ -200,6 +254,20 @@ export const channelFormSchema = z
     upstream_model_update_check_enabled: z.boolean().optional(),
     upstream_model_update_auto_sync_enabled: z.boolean().optional(),
     upstream_model_update_ignored_models: z.string().optional(),
+    // Asset sync health monitoring (stored in settings JSON, DoubaoVideo only)
+    asset_sync_auto_disable_enabled: z.boolean().optional(),
+    asset_sync_alert_threshold: z.number().int().min(1).max(50).optional(),
+    asset_sync_disable_threshold: z.number().int().min(2).max(51).optional(),
+    asset_sync_window_minutes: z.number().int().min(1).max(1440).optional(),
+    asset_sync_alert_cooldown_minutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(1440)
+      .optional(),
+    asset_sync_abnormal_statuses: z
+      .array(z.enum(ASSET_SYNC_ABNORMAL_STATUS_OPTIONS))
+      .optional(),
   })
   .superRefine((data, ctx) => {
     if ([3, 8, 36, 45].includes(data.type) && !data.base_url?.trim()) {
@@ -260,6 +328,22 @@ export const channelFormSchema = z
         'Vertex AI API Key mode does not support batch creation'
       )
     }
+
+    if (data.type === DOUBAO_VIDEO_CHANNEL_TYPE) {
+      const alertThreshold = data.asset_sync_alert_threshold
+      const disableThreshold = data.asset_sync_disable_threshold
+      if (
+        typeof alertThreshold === 'number' &&
+        typeof disableThreshold === 'number' &&
+        disableThreshold <= alertThreshold
+      ) {
+        addRequiredIssue(
+          ctx,
+          'asset_sync_disable_threshold',
+          'Disable threshold must be greater than the alert threshold'
+        )
+      }
+    }
   })
 
 export type ChannelFormValues = z.infer<typeof channelFormSchema>
@@ -318,6 +402,13 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   upstream_model_update_check_enabled: false,
   upstream_model_update_auto_sync_enabled: false,
   upstream_model_update_ignored_models: '',
+  // Asset sync health monitoring (DoubaoVideo only)
+  asset_sync_auto_disable_enabled: false,
+  asset_sync_alert_threshold: ASSET_SYNC_DEFAULT_ALERT_THRESHOLD,
+  asset_sync_disable_threshold: ASSET_SYNC_DEFAULT_DISABLE_THRESHOLD,
+  asset_sync_window_minutes: ASSET_SYNC_DEFAULT_WINDOW_MINUTES,
+  asset_sync_alert_cooldown_minutes: ASSET_SYNC_DEFAULT_ALERT_COOLDOWN_MINUTES,
+  asset_sync_abnormal_statuses: [...DEFAULT_ASSET_SYNC_ABNORMAL_STATUSES],
 }
 
 // ============================================================================
@@ -372,6 +463,14 @@ export function transformChannelToFormDefaults(
   let upstreamModelUpdateCheckEnabled = false
   let upstreamModelUpdateAutoSyncEnabled = false
   let upstreamModelUpdateIgnoredModels = ''
+  let assetSyncAutoDisableEnabled = false
+  let assetSyncAlertThreshold = ASSET_SYNC_DEFAULT_ALERT_THRESHOLD
+  let assetSyncDisableThreshold = ASSET_SYNC_DEFAULT_DISABLE_THRESHOLD
+  let assetSyncWindowMinutes = ASSET_SYNC_DEFAULT_WINDOW_MINUTES
+  let assetSyncAlertCooldownMinutes = ASSET_SYNC_DEFAULT_ALERT_COOLDOWN_MINUTES
+  let assetSyncAbnormalStatuses: AssetSyncAbnormalStatus[] = [
+    ...DEFAULT_ASSET_SYNC_ABNORMAL_STATUSES,
+  ]
 
   if (channel.settings) {
     try {
@@ -396,6 +495,30 @@ export function transformChannelToFormDefaults(
       )
         ? parsed.upstream_model_update_ignored_models.join(',')
         : ''
+      assetSyncAutoDisableEnabled =
+        parsed.asset_sync_auto_disable_enabled === true
+      assetSyncAlertThreshold = toPositiveInt(
+        parsed.asset_sync_alert_threshold,
+        ASSET_SYNC_DEFAULT_ALERT_THRESHOLD
+      )
+      assetSyncDisableThreshold = toPositiveInt(
+        parsed.asset_sync_disable_threshold,
+        ASSET_SYNC_DEFAULT_DISABLE_THRESHOLD
+      )
+      if (assetSyncDisableThreshold <= assetSyncAlertThreshold) {
+        assetSyncDisableThreshold = assetSyncAlertThreshold + 1
+      }
+      assetSyncWindowMinutes = toPositiveInt(
+        parsed.asset_sync_window_minutes,
+        ASSET_SYNC_DEFAULT_WINDOW_MINUTES
+      )
+      assetSyncAlertCooldownMinutes = toPositiveInt(
+        parsed.asset_sync_alert_cooldown_minutes,
+        ASSET_SYNC_DEFAULT_ALERT_COOLDOWN_MINUTES
+      )
+      assetSyncAbnormalStatuses = normalizeAssetSyncAbnormalStatuses(
+        parsed.asset_sync_abnormal_statuses
+      )
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('Failed to parse channel settings:', error)
@@ -446,6 +569,13 @@ export function transformChannelToFormDefaults(
     upstream_model_update_check_enabled: upstreamModelUpdateCheckEnabled,
     upstream_model_update_auto_sync_enabled: upstreamModelUpdateAutoSyncEnabled,
     upstream_model_update_ignored_models: upstreamModelUpdateIgnoredModels,
+    // Asset sync health monitoring (DoubaoVideo only)
+    asset_sync_auto_disable_enabled: assetSyncAutoDisableEnabled,
+    asset_sync_alert_threshold: assetSyncAlertThreshold,
+    asset_sync_disable_threshold: assetSyncDisableThreshold,
+    asset_sync_window_minutes: assetSyncWindowMinutes,
+    asset_sync_alert_cooldown_minutes: assetSyncAlertCooldownMinutes,
+    asset_sync_abnormal_statuses: assetSyncAbnormalStatuses,
   }
 }
 
@@ -568,6 +698,34 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
     if (typeof settingsObj.upstream_model_update_last_check_time !== 'number') {
       settingsObj.upstream_model_update_last_check_time = 0
     }
+  }
+
+  // Asset sync health monitoring settings (DoubaoVideo only)
+  if (formData.type === DOUBAO_VIDEO_CHANNEL_TYPE) {
+    const alertThreshold =
+      formData.asset_sync_alert_threshold ?? ASSET_SYNC_DEFAULT_ALERT_THRESHOLD
+    settingsObj.asset_sync_auto_disable_enabled =
+      formData.asset_sync_auto_disable_enabled === true
+    settingsObj.asset_sync_alert_threshold = alertThreshold
+    settingsObj.asset_sync_disable_threshold = Math.max(
+      formData.asset_sync_disable_threshold ??
+        ASSET_SYNC_DEFAULT_DISABLE_THRESHOLD,
+      alertThreshold + 1
+    )
+    settingsObj.asset_sync_window_minutes =
+      formData.asset_sync_window_minutes ?? ASSET_SYNC_DEFAULT_WINDOW_MINUTES
+    settingsObj.asset_sync_alert_cooldown_minutes =
+      formData.asset_sync_alert_cooldown_minutes ??
+      ASSET_SYNC_DEFAULT_ALERT_COOLDOWN_MINUTES
+    settingsObj.asset_sync_abnormal_statuses =
+      normalizeAssetSyncAbnormalStatuses(formData.asset_sync_abnormal_statuses)
+  } else {
+    delete settingsObj.asset_sync_auto_disable_enabled
+    delete settingsObj.asset_sync_alert_threshold
+    delete settingsObj.asset_sync_disable_threshold
+    delete settingsObj.asset_sync_window_minutes
+    delete settingsObj.asset_sync_alert_cooldown_minutes
+    delete settingsObj.asset_sync_abnormal_statuses
   }
 
   return JSON.stringify(settingsObj)

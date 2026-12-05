@@ -28,6 +28,7 @@ import { type SubmitErrorHandler, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Activity,
   ArrowRight,
   HelpCircle,
   Loader2,
@@ -100,7 +101,6 @@ import {
   sideDrawerSwitchItemClassName,
 } from '@/components/drawer-layout'
 import { JsonEditor } from '@/components/json-editor'
-import { PosterPathConfigEditor } from '../poster-path-config-editor'
 import { MultiSelect } from '@/components/multi-select'
 import {
   SecureVerificationDialog,
@@ -142,6 +142,9 @@ import {
   findMissingModelsInMapping,
   validateModelMappingJson,
   hasAdvancedSettingsErrors,
+  ASSET_SYNC_ABNORMAL_STATUS_LABELS,
+  ASSET_SYNC_ABNORMAL_STATUS_OPTIONS,
+  normalizeAssetSyncAbnormalStatuses,
 } from '../../lib'
 import {
   collectInvalidStatusCodeEntries,
@@ -158,6 +161,7 @@ import {
 import { ParamOverrideEditorDialog } from '../dialogs/param-override-editor-dialog'
 import { StatusCodeRiskDialog } from '../dialogs/status-code-risk-dialog'
 import { ModelMappingEditor } from '../model-mapping-editor'
+import { PosterPathConfigEditor } from '../poster-path-config-editor'
 import {
   ChannelAdvancedSection,
   ChannelApiAccessSection,
@@ -222,7 +226,9 @@ function hasAdvancedSettingsValues(values: ChannelFormValues): boolean {
     values.claude_beta_query ||
     values.upstream_model_update_check_enabled ||
     values.upstream_model_update_auto_sync_enabled ||
-    values.upstream_model_update_ignored_models?.trim()
+    values.upstream_model_update_ignored_models?.trim() ||
+    values.asset_sync_auto_disable_enabled ||
+    values.asset_sync_abnormal_statuses?.includes('Failed')
   )
 }
 
@@ -378,6 +384,14 @@ export function ChannelMutateDrawer({
     'upstream_model_update_check_enabled'
   )
   const currentSettings = form.watch('settings')
+  const assetSyncStatusOptions = useMemo(
+    () =>
+      ASSET_SYNC_ABNORMAL_STATUS_OPTIONS.map((status) => ({
+        value: status,
+        label: t(ASSET_SYNC_ABNORMAL_STATUS_LABELS[status]),
+      })),
+    [t]
+  )
   const {
     unlocked: doubaoApiEditUnlocked,
     handleClick: handleApiConfigSecretClick,
@@ -1796,7 +1810,9 @@ export function ChannelMutateDrawer({
                         control={form.control}
                         name='other'
                         render={({ field }) => {
-                          const [jsonError, setJsonError] = useState<string | null>(null)
+                          const [jsonError, setJsonError] = useState<
+                            string | null
+                          >(null)
                           const validateJson = useCallback(() => {
                             try {
                               JSON.parse(field.value || '')
@@ -1810,7 +1826,9 @@ export function ChannelMutateDrawer({
                           return (
                             <FormItem>
                               <div className='flex items-center justify-between'>
-                                <FormLabel>{t('Upstream Path Config')}</FormLabel>
+                                <FormLabel>
+                                  {t('Upstream Path Config')}
+                                </FormLabel>
                                 <Button
                                   type='button'
                                   variant='outline'
@@ -1828,10 +1846,14 @@ export function ChannelMutateDrawer({
                                 />
                               </FormControl>
                               {jsonError && (
-                                <p className='text-destructive text-xs'>{jsonError}</p>
+                                <p className='text-destructive text-xs'>
+                                  {jsonError}
+                                </p>
                               )}
                               <FormDescription>
-                                {t('Configure upstream API paths. Use /v1/video/generations and /v1/videos when proxying through another new-api instance.')}
+                                {t(
+                                  'Configure upstream API paths. Use /v1/video/generations and /v1/videos when proxying through another new-api instance.'
+                                )}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>
@@ -3493,6 +3515,212 @@ export function ChannelMutateDrawer({
                               )}
                             </div>
                           </div>
+                        </div>
+                      )}
+                      {/* Asset sync health monitoring (DoubaoVideo type 54 only) */}
+                      {currentType === 54 && (
+                        <div className='border-border/60 flex flex-col gap-3 border-y py-4'>
+                          <SubHeading
+                            title={t('Asset Sync Health Monitoring')}
+                            icon={<Activity className='h-3.5 w-3.5' />}
+                          />
+                          <p className='text-muted-foreground text-xs'>
+                            {t(
+                              'Health checks run every minute. Abnormal assets trigger alerts through the configured webhook and email channels, and can disable this channel when auto-disable is enabled.'
+                            )}
+                          </p>
+                          <div className='divide-border space-y-0 divide-y border-y'>
+                            <FormField
+                              control={form.control}
+                              name='asset_sync_auto_disable_enabled'
+                              render={({ field }) => (
+                                <FormItem className='flex items-center justify-between gap-3 px-4 py-3'>
+                                  <div className='space-y-0.5'>
+                                    <FormLabel>
+                                      {t('Auto-disable on asset sync failure')}
+                                    </FormLabel>
+                                    <FormDescription>
+                                      {t(
+                                        'Disable this channel when the number of abnormal assets reaches the disable threshold'
+                                      )}
+                                    </FormDescription>
+                                  </div>
+                                  <FormControl>
+                                    <Switch
+                                      checked={field.value === true}
+                                      onCheckedChange={field.onChange}
+                                    />
+                                  </FormControl>
+                                </FormItem>
+                              )}
+                            />
+                          </div>
+
+                          <div className='grid gap-4 sm:grid-cols-2'>
+                            <FormField
+                              control={form.control}
+                              name='asset_sync_alert_threshold'
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>{t('Alert threshold')}</FormLabel>
+                                  <FormControl>
+                                    <Input
+                                      type='number'
+                                      min={1}
+                                      max={50}
+                                      step={1}
+                                      {...field}
+                                      onChange={(event) => {
+                                        const next = event.target.valueAsNumber
+                                        if (Number.isFinite(next)) {
+                                          field.onChange(next)
+                                        }
+                                      }}
+                                    />
+                                  </FormControl>
+                                  <FormDescription>
+                                    {t(
+                                      'Number of abnormal assets that triggers an alert'
+                                    )}
+                                  </FormDescription>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+
+                            <FormField
+                              control={form.control}
+                              name='asset_sync_disable_threshold'
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>
+                                    {t('Disable threshold')}
+                                  </FormLabel>
+                                  <FormControl>
+                                    <Input
+                                      type='number'
+                                      min={1}
+                                      max={51}
+                                      step={1}
+                                      {...field}
+                                      onChange={(event) => {
+                                        const next = event.target.valueAsNumber
+                                        if (Number.isFinite(next)) {
+                                          field.onChange(next)
+                                        }
+                                      }}
+                                    />
+                                  </FormControl>
+                                  <FormDescription>
+                                    {t(
+                                      'Number of abnormal assets that disables this channel; must be greater than the alert threshold'
+                                    )}
+                                  </FormDescription>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+
+                            <FormField
+                              control={form.control}
+                              name='asset_sync_window_minutes'
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>
+                                    {t('Statistics window (minutes)')}
+                                  </FormLabel>
+                                  <FormControl>
+                                    <Input
+                                      type='number'
+                                      min={1}
+                                      max={1440}
+                                      step={1}
+                                      {...field}
+                                      onChange={(event) => {
+                                        const next = event.target.valueAsNumber
+                                        if (Number.isFinite(next)) {
+                                          field.onChange(next)
+                                        }
+                                      }}
+                                    />
+                                  </FormControl>
+                                  <FormDescription>
+                                    {t(
+                                      'Time window used to count abnormal assets'
+                                    )}
+                                  </FormDescription>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+
+                            <FormField
+                              control={form.control}
+                              name='asset_sync_alert_cooldown_minutes'
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>
+                                    {t('Alert cooldown (minutes)')}
+                                  </FormLabel>
+                                  <FormControl>
+                                    <Input
+                                      type='number'
+                                      min={1}
+                                      max={1440}
+                                      step={1}
+                                      {...field}
+                                      onChange={(event) => {
+                                        const next = event.target.valueAsNumber
+                                        if (Number.isFinite(next)) {
+                                          field.onChange(next)
+                                        }
+                                      }}
+                                    />
+                                  </FormControl>
+                                  <FormDescription>
+                                    {t(
+                                      'Minimum interval between two alerts for the same channel'
+                                    )}
+                                  </FormDescription>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                          </div>
+
+                          <FormField
+                            control={form.control}
+                            name='asset_sync_abnormal_statuses'
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>
+                                  {t('Abnormal asset statuses')}
+                                </FormLabel>
+                                <FormControl>
+                                  <MultiSelect
+                                    options={assetSyncStatusOptions}
+                                    selected={field.value ?? []}
+                                    onChange={(values) =>
+                                      field.onChange(
+                                        normalizeAssetSyncAbnormalStatuses(
+                                          values
+                                        )
+                                      )
+                                    }
+                                    placeholder={t(
+                                      'Select abnormal asset statuses'
+                                    )}
+                                  />
+                                </FormControl>
+                                <FormDescription>
+                                  {t(
+                                    'Statuses treated as abnormal. Failed only triggers alerts and never auto-disables the channel; Archived is ignored.'
+                                  )}
+                                </FormDescription>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
                         </div>
                       )}
                     </div>

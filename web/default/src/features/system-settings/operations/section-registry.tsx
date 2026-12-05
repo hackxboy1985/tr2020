@@ -61,6 +61,12 @@ const OPERATIONS_SECTIONS = [
             settings['monitor_setting.auto_test_channel_enabled'],
           'monitor_setting.auto_test_channel_minutes':
             settings['monitor_setting.auto_test_channel_minutes'],
+          'monitor_setting.asset_sync_alert_webhook_url':
+            settings['monitor_setting.asset_sync_alert_webhook_url'],
+          'monitor_setting.asset_sync_alert_webhook_secret':
+            settings['monitor_setting.asset_sync_alert_webhook_secret'],
+          'monitor_setting.asset_sync_alert_emails':
+            settings['monitor_setting.asset_sync_alert_emails'],
         }}
       />
     ),

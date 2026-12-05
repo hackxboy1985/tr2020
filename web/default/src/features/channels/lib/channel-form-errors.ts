@@ -50,6 +50,12 @@ const ADVANCED_SETTINGS_FIELDS = new Set<FieldPath<ChannelFormValues>>([
   'upstream_model_update_check_enabled',
   'upstream_model_update_auto_sync_enabled',
   'upstream_model_update_ignored_models',
+  'asset_sync_auto_disable_enabled',
+  'asset_sync_alert_threshold',
+  'asset_sync_disable_threshold',
+  'asset_sync_window_minutes',
+  'asset_sync_alert_cooldown_minutes',
+  'asset_sync_abnormal_statuses',
 ])
 
 export function isAdvancedSettingsField(

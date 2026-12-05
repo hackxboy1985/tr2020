@@ -477,6 +477,10 @@ export const STATIC_I18N_KEYS = [
   'Batch detection failed',
   'Batch detection complete: {{channels}} channels, {{add}} to add, {{remove}} to remove, {{fails}} failed',
 
+  // Asset sync health monitoring (channel settings)
+  'Processing',
+  'Failed',
+
   // Misc
   'Cancel',
   'Status',

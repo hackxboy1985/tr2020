@@ -1,5 +1,7 @@
 package dto
 
+import "strings"
+
 type ChannelSettings struct {
 	ForceFormat            bool   `json:"force_format,omitempty"`
 	ThinkingToContent      bool   `json:"thinking_to_content,omitempty"`
@@ -110,6 +112,21 @@ type ChannelOtherSettings struct {
 	//   示例: {"poster-matting": "/openapi/v2/ai/matting_pro"}
 	PosterApiVersion string            `json:"poster_api_version,omitempty"`
 	PosterEndpoints  map[string]string `json:"poster_endpoints,omitempty"`
+
+	// ===== 资产同步健康检测（仅对素材渠道生效，默认关闭自动禁用） =====
+	// AssetSyncAutoDisableEnabled 资产同步连续异常时是否自动禁用该渠道（默认 false）
+	AssetSyncAutoDisableEnabled bool `json:"asset_sync_auto_disable_enabled,omitempty"`
+	// AssetSyncAlertThreshold 连续异常的不同 URL 数达到该值时告警（默认 5）
+	AssetSyncAlertThreshold int `json:"asset_sync_alert_threshold,omitempty"`
+	// AssetSyncDisableThreshold 连续异常的不同 URL 数达到该值时自动禁用（默认 10，必须大于告警阈值）
+	AssetSyncDisableThreshold int `json:"asset_sync_disable_threshold,omitempty"`
+	// AssetSyncAbnormalStatuses 视为异常的资产状态集合，默认 ["Processing"]；
+	// 可选 Failed（Failed 只告警、永不触发自动禁用）；Archived 不处理
+	AssetSyncAbnormalStatuses []string `json:"asset_sync_abnormal_statuses,omitempty"`
+	// AssetSyncWindowMinutes 统计窗口（分钟，默认 30）
+	AssetSyncWindowMinutes int `json:"asset_sync_window_minutes,omitempty"`
+	// AssetSyncAlertCooldownMinutes 同一渠道告警冷却（分钟，默认 5）：告警后 5 分钟内不再重复告警
+	AssetSyncAlertCooldownMinutes int `json:"asset_sync_alert_cooldown_minutes,omitempty"`
 }
 
 // AssetAutoSyncEnabled 素材跨渠道自动补登记是否开启。
@@ -126,4 +143,97 @@ func (s *ChannelOtherSettings) IsOpenRouterEnterprise() bool {
 		return false
 	}
 	return *s.OpenRouterEnterprise
+}
+
+// ===== 资产同步健康检测配置（默认值 + 钳制） =====
+
+const (
+	// DefaultAssetSyncAlertThreshold 连续异常不同 URL 数达到该值告警。
+	DefaultAssetSyncAlertThreshold = 5
+	// DefaultAssetSyncDisableThreshold 连续异常不同 URL 数达到该值自动禁用。
+	DefaultAssetSyncDisableThreshold = 10
+	// DefaultAssetSyncWindowMinutes 统计窗口（分钟）。
+	DefaultAssetSyncWindowMinutes = 30
+	// DefaultAssetSyncAlertCooldownMinutes 同一渠道告警冷却（分钟）。
+	DefaultAssetSyncAlertCooldownMinutes = 5
+	// MaxAssetSyncAlertThreshold 告警阈值上限。
+	MaxAssetSyncAlertThreshold = 50
+	// MaxAssetSyncWindowMinutes 统计窗口上限（24 小时）。
+	MaxAssetSyncWindowMinutes = 1440
+	// MaxAssetSyncAlertCooldownMinutes 告警冷却上限（24 小时）。
+	MaxAssetSyncAlertCooldownMinutes = 1440
+)
+
+// AssetSyncAlertThresholdOr 返回有效的告警阈值（默认 5，范围 1..50）。
+func (s ChannelOtherSettings) AssetSyncAlertThresholdOr() int {
+	value := s.AssetSyncAlertThreshold
+	if value <= 0 {
+		value = DefaultAssetSyncAlertThreshold
+	}
+	if value > MaxAssetSyncAlertThreshold {
+		value = MaxAssetSyncAlertThreshold
+	}
+	return value
+}
+
+// AssetSyncDisableThresholdOr 返回有效的禁用阈值（默认 10，且必须大于告警阈值）。
+func (s ChannelOtherSettings) AssetSyncDisableThresholdOr() int {
+	value := s.AssetSyncDisableThreshold
+	if value <= 0 {
+		value = DefaultAssetSyncDisableThreshold
+	}
+	alertThreshold := s.AssetSyncAlertThresholdOr()
+	if value <= alertThreshold {
+		value = alertThreshold + 1
+	}
+	if value > MaxAssetSyncAlertThreshold+1 {
+		value = MaxAssetSyncAlertThreshold + 1
+	}
+	return value
+}
+
+// AssetSyncWindowMinutesOr 返回有效的统计窗口（默认 30，范围 1..1440）。
+func (s ChannelOtherSettings) AssetSyncWindowMinutesOr() int {
+	value := s.AssetSyncWindowMinutes
+	if value <= 0 {
+		value = DefaultAssetSyncWindowMinutes
+	}
+	if value > MaxAssetSyncWindowMinutes {
+		value = MaxAssetSyncWindowMinutes
+	}
+	return value
+}
+
+// AssetSyncAlertCooldownMinutesOr 返回有效的告警冷却（默认 5，范围 1..1440）。
+func (s ChannelOtherSettings) AssetSyncAlertCooldownMinutesOr() int {
+	value := s.AssetSyncAlertCooldownMinutes
+	if value <= 0 {
+		value = DefaultAssetSyncAlertCooldownMinutes
+	}
+	if value > MaxAssetSyncAlertCooldownMinutes {
+		value = MaxAssetSyncAlertCooldownMinutes
+	}
+	return value
+}
+
+// AssetSyncAbnormalStatusSet 返回归一后的异常状态集合。
+// 默认 {"Processing"}；Failed 需显式配置（只告警、不触发禁用）；Archived 与非法值忽略。
+func (s ChannelOtherSettings) AssetSyncAbnormalStatusSet() map[string]bool {
+	set := make(map[string]bool, 2)
+	if len(s.AssetSyncAbnormalStatuses) == 0 {
+		set["Processing"] = true
+		return set
+	}
+	for _, raw := range s.AssetSyncAbnormalStatuses {
+		switch strings.ToLower(strings.TrimSpace(raw)) {
+		case "processing":
+			set["Processing"] = true
+		case "failed":
+			set["Failed"] = true
+		}
+	}
+	if len(set) == 0 {
+		set["Processing"] = true
+	}
+	return set
 }

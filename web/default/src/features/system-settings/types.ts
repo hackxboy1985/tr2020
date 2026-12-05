@@ -284,6 +284,9 @@ export type OperationsSettings = {
   'asset_setting.asset_sync_wait_seconds': number
   'monitor_setting.auto_test_channel_enabled': boolean
   'monitor_setting.auto_test_channel_minutes': number
+  'monitor_setting.asset_sync_alert_webhook_url': string
+  'monitor_setting.asset_sync_alert_webhook_secret': string
+  'monitor_setting.asset_sync_alert_emails': string
   SMTPServer: string
   SMTPPort: string
   SMTPAccount: string

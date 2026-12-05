@@ -52,6 +52,22 @@ const numericString = z.string().refine((value) => {
   return !Number.isNaN(Number(trimmed)) && Number(trimmed) >= 0
 }, 'Enter a non-negative number or leave empty')
 
+const optionalHttpUrl = z.string().refine((value) => {
+  const trimmed = value.trim()
+  if (!trimmed) return true
+  return /^https?:\/\/\S+$/i.test(trimmed)
+}, 'Enter a valid http(s) URL or leave blank')
+
+const optionalEmailList = z.string().refine((value) => {
+  const trimmed = value.trim()
+  if (!trimmed) return true
+  return trimmed
+    .split(/[;,]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .every((item) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item))
+}, 'Enter valid email addresses separated by semicolons or leave blank')
+
 const monitoringSchema = z
   .object({
     ChannelDisableThreshold: numericString,
@@ -67,6 +83,9 @@ const monitoringSchema = z
         .number()
         .int()
         .min(1, 'Interval must be at least 1 minute'),
+      asset_sync_alert_webhook_url: optionalHttpUrl,
+      asset_sync_alert_webhook_secret: z.string(),
+      asset_sync_alert_emails: optionalEmailList,
     }),
   })
   .superRefine((values, ctx) => {
@@ -111,6 +130,9 @@ type MonitoringSettingsSectionProps = {
     AutomaticRetryStatusCodes: string
     'monitor_setting.auto_test_channel_enabled': boolean
     'monitor_setting.auto_test_channel_minutes': number
+    'monitor_setting.asset_sync_alert_webhook_url': string
+    'monitor_setting.asset_sync_alert_webhook_secret': string
+    'monitor_setting.asset_sync_alert_emails': string
   }
 }
 
@@ -128,6 +150,9 @@ type NormalizedMonitoringValues = {
   AutomaticRetryStatusCodes: string
   'monitor_setting.auto_test_channel_enabled': boolean
   'monitor_setting.auto_test_channel_minutes': number
+  'monitor_setting.asset_sync_alert_webhook_url': string
+  'monitor_setting.asset_sync_alert_webhook_secret': string
+  'monitor_setting.asset_sync_alert_emails': string
 }
 
 const buildFormDefaults = (
@@ -147,6 +172,12 @@ const buildFormDefaults = (
       defaults['monitor_setting.auto_test_channel_enabled'],
     auto_test_channel_minutes:
       defaults['monitor_setting.auto_test_channel_minutes'],
+    asset_sync_alert_webhook_url:
+      defaults['monitor_setting.asset_sync_alert_webhook_url'] ?? '',
+    asset_sync_alert_webhook_secret:
+      defaults['monitor_setting.asset_sync_alert_webhook_secret'] ?? '',
+    asset_sync_alert_emails:
+      defaults['monitor_setting.asset_sync_alert_emails'] ?? '',
   },
 })
 
@@ -170,6 +201,15 @@ const normalizeDefaults = (
     defaults['monitor_setting.auto_test_channel_enabled'],
   'monitor_setting.auto_test_channel_minutes':
     defaults['monitor_setting.auto_test_channel_minutes'],
+  'monitor_setting.asset_sync_alert_webhook_url': (
+    defaults['monitor_setting.asset_sync_alert_webhook_url'] ?? ''
+  ).trim(),
+  'monitor_setting.asset_sync_alert_webhook_secret': (
+    defaults['monitor_setting.asset_sync_alert_webhook_secret'] ?? ''
+  ).trim(),
+  'monitor_setting.asset_sync_alert_emails': (
+    defaults['monitor_setting.asset_sync_alert_emails'] ?? ''
+  ).trim(),
 })
 
 const normalizeFormValues = (
@@ -192,6 +232,12 @@ const normalizeFormValues = (
     values.monitor_setting.auto_test_channel_enabled,
   'monitor_setting.auto_test_channel_minutes':
     values.monitor_setting.auto_test_channel_minutes,
+  'monitor_setting.asset_sync_alert_webhook_url':
+    values.monitor_setting.asset_sync_alert_webhook_url.trim(),
+  'monitor_setting.asset_sync_alert_webhook_secret':
+    values.monitor_setting.asset_sync_alert_webhook_secret.trim(),
+  'monitor_setting.asset_sync_alert_emails':
+    values.monitor_setting.asset_sync_alert_emails.trim(),
 })
 
 export function MonitoringSettingsSection({
@@ -230,7 +276,15 @@ export function MonitoringSettingsSection({
     const normalized = normalizeFormValues(values)
     const updates = (
       Object.keys(normalized) as Array<keyof NormalizedMonitoringValues>
-    ).filter((key) => normalized[key] !== baselineRef.current[key])
+    ).filter((key) => {
+      const value = normalized[key]
+      // The backend never returns the saved webhook secret. Only submit a
+      // non-empty value so we never overwrite the existing secret with ''.
+      if (key === 'monitor_setting.asset_sync_alert_webhook_secret') {
+        return Boolean(value) && value !== baselineRef.current[key]
+      }
+      return value !== baselineRef.current[key]
+    })
 
     if (updates.length === 0) {
       toast.info(t('No changes to save'))
@@ -300,6 +354,95 @@ export function MonitoringSettingsSection({
                 </FormItem>
               )}
             />
+          </div>
+
+          <div className='border-border/60 flex flex-col gap-4 border-y py-4'>
+            <div className='space-y-0.5'>
+              <h3 className='text-sm font-semibold'>
+                {t('Asset Sync Alerts')}
+              </h3>
+              <p className='text-muted-foreground text-xs'>
+                {t(
+                  'Notify the operator when asset sync health checks detect abnormal assets. Webhook and email delivery are independent; leave a field empty to disable that channel.'
+                )}
+              </p>
+            </div>
+            <div className='grid gap-6 md:grid-cols-2'>
+              <FormField
+                control={form.control}
+                name='monitor_setting.asset_sync_alert_webhook_url'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Alert webhook URL')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        autoComplete='off'
+                        placeholder={t(
+                          'https://open.feishu.cn/open-apis/bot/v2/hook/xxxx'
+                        )}
+                        {...field}
+                        onChange={(event) => field.onChange(event.target.value)}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Feishu group bot webhook used for asset sync alerts; leave empty to disable webhook notifications'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='monitor_setting.asset_sync_alert_webhook_secret'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Alert webhook signing secret')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        autoComplete='off'
+                        type='password'
+                        placeholder={t('Enter new secret to update')}
+                        {...field}
+                        onChange={(event) => field.onChange(event.target.value)}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Optional Feishu bot signing secret. The saved value is never returned; leave blank to keep it unchanged.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='monitor_setting.asset_sync_alert_emails'
+                render={({ field }) => (
+                  <FormItem className='md:col-span-2'>
+                    <FormLabel>{t('Alert email recipients')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        autoComplete='off'
+                        placeholder={t('admin@example.com; ops@example.com')}
+                        {...field}
+                        onChange={(event) => field.onChange(event.target.value)}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Semicolon-separated recipients; defaults to the root user email when empty'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
           </div>
 
           <div className='grid gap-6 md:grid-cols-2'>

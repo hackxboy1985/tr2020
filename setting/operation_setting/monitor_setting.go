@@ -10,6 +10,13 @@ import (
 type MonitorSetting struct {
 	AutoTestChannelEnabled bool    `json:"auto_test_channel_enabled"`
 	AutoTestChannelMinutes float64 `json:"auto_test_channel_minutes"`
+
+	// AssetSyncAlertWebhookURL 资产同步异常告警的飞书群机器人 Webhook；空值不发送。
+	AssetSyncAlertWebhookURL string `json:"asset_sync_alert_webhook_url"`
+	// AssetSyncAlertWebhookSecret 飞书机器人签名校验 secret（可选，空则不签名）。
+	AssetSyncAlertWebhookSecret string `json:"asset_sync_alert_webhook_secret"`
+	// AssetSyncAlertEmails 邮件告警收件人，分号分隔；空则回落到 root 用户邮箱。
+	AssetSyncAlertEmails string `json:"asset_sync_alert_emails"`
 }
 
 // 默认配置

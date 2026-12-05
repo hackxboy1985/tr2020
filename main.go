@@ -124,6 +124,9 @@ func main() {
 	// Video project status poll task (every 30s, settle unqueried projects)
 	service.StartVideoPollTask()
 
+	// Asset sync health task: detect stuck Processing/Failed asset syncs, alert/disable DoubaoVideo channels
+	service.StartAssetSyncHealthTask()
+
 	// Wire task polling adaptor factory (breaks service -> relay import cycle)
 	service.GetTaskAdaptorFunc = func(platform constant.TaskPlatform) service.TaskPollingAdaptor {
 		a := relay.GetTaskAdaptor(platform)

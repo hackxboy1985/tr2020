@@ -106,6 +106,13 @@ export interface ChannelOtherSettings {
   upstream_model_update_ignored_models?: string[]
   upstream_model_update_last_check_time?: number
   upstream_model_update_last_detected_models?: string[]
+  // 资产同步健康检测（仅 DoubaoVideo 渠道，type 54）
+  asset_sync_auto_disable_enabled?: boolean
+  asset_sync_alert_threshold?: number
+  asset_sync_disable_threshold?: number
+  asset_sync_abnormal_statuses?: string[]
+  asset_sync_window_minutes?: number
+  asset_sync_alert_cooldown_minutes?: number
   // Poster 渠道路径覆盖
   poster_api_version?: string
   poster_endpoints?: Record<string, string>
