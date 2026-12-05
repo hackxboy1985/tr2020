@@ -239,3 +239,82 @@ func TestNaxisActionErrorEnvelope(t *testing.T) {
 		t.Fatalf("expected not found error, got %v", err)
 	}
 }
+
+// 线上 naxis 部分节点/版本返回扁平形态：没有 {ResponseMetadata, Result} 外壳，
+// 业务对象直接作为顶层 JSON。适配器必须能解析，否则 GetAsset 会被误判为
+// "returned empty id"，导致上游已 Active 的素材在本地永远停在 Processing。
+func TestNaxisActionFlatResultCompat(t *testing.T) {
+	adapter := newNaxisActionTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		switch naxisActionOf(t, r) {
+		case "CreateAsset":
+			_, _ = io.WriteString(w, `{"Id":"asset-flat"}`)
+		case "GetAsset":
+			_, _ = io.WriteString(w, `{"Id":"asset-flat","Name":"主角","AssetType":"Image","GroupId":"group-flat","GroupType":"AIGC","Status":"Active","URL":"https://platform.n-axis.com/x?expires=1&sig=1","CreateTime":"2026-12-05T22:28:44","UpdateTime":"2026-12-05T22:28:45"}`)
+		default:
+			t.Fatalf("unexpected action: %s", r.URL.Query().Get("Action"))
+		}
+	})
+
+	asset, err := adapter.CreateAsset(CreateAssetRequest{
+		GroupID:   "group-flat",
+		URL:       "https://cdn.example.com/a.jpg",
+		AssetType: "image",
+		Name:      "主角",
+	})
+	if err != nil {
+		t.Fatalf("create asset with flat upstream result failed: %v", err)
+	}
+	if asset.ID != "asset-flat" || asset.Status != "Active" || asset.GroupID != "group-flat" {
+		t.Fatalf("unexpected asset: %+v", asset)
+	}
+	// Action 入口的签名代理 URL 仍不得下发
+	if asset.URL != "" || asset.SourceURL != "" {
+		t.Fatalf("signed url must not be exposed, got url=%q source=%q", asset.URL, asset.SourceURL)
+	}
+	if asset.RawData == "" {
+		t.Fatalf("expected raw response kept")
+	}
+}
+
+// 素材组同样兼容扁平形态（GetAssetGroup / CreateAssetGroup 走同一解析器）。
+func TestNaxisActionFlatAssetGroupResult(t *testing.T) {
+	adapter := newNaxisActionTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		switch naxisActionOf(t, r) {
+		case "CreateAssetGroup":
+			_, _ = io.WriteString(w, `{"Id":"group-flat"}`)
+		case "GetAssetGroup":
+			_, _ = io.WriteString(w, `{"Id":"group-flat","Name":"女主-林夏","Description":"定妆参考","GroupType":"AIGC"}`)
+		default:
+			t.Fatalf("unexpected action: %s", r.URL.Query().Get("Action"))
+		}
+	})
+
+	group, err := adapter.CreateAssetGroup(CreateAssetGroupRequest{
+		Name:        "女主-林夏",
+		Description: "定妆参考",
+		GroupType:   "AIGC",
+	})
+	if err != nil {
+		t.Fatalf("create asset group with flat upstream result failed: %v", err)
+	}
+	if group.ID != "group-flat" || group.Name != "女主-林夏" || group.GroupType != "AIGC" {
+		t.Fatalf("unexpected group: %+v", group)
+	}
+}
+
+// HTTP 2xx 的错误外壳（无 Result）仍要优先透出 ResponseMetadata.Error，
+// 不能被扁平兜底吞成空结构。
+func TestNaxisAction2xxErrorWithoutResult(t *testing.T) {
+	adapter := newNaxisActionTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		naxisActionOf(t, r)
+		_, _ = io.WriteString(w, `{"ResponseMetadata":{"RequestId":"r10","Action":"GetAsset","Error":{"Code":"RateLimitExceeded","Message":"too many requests"}}}`)
+	})
+
+	_, err := adapter.GetAsset("asset-1", nil)
+	if err == nil || !strings.Contains(err.Error(), "RateLimitExceeded") {
+		t.Fatalf("expected rate limit error, got %v", err)
+	}
+	if strings.Contains(err.Error(), "empty id") {
+		t.Fatalf("must not degrade to empty id, got %v", err)
+	}
+}

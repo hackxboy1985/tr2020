@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -449,11 +450,18 @@ func (a *NaxisActionAssetAdapter) doAction(action string, extraQuery url.Values,
 	return naxisDoRequest(a.baseURL, a.token, http.MethodPost, a.actionPath+"?"+query.Encode(), nil, payload)
 }
 
-// parseNaxisActionResult 解析 {ResponseMetadata, Result} 外壳中的 Result。
+// parseNaxisActionResult 解析 Action 入口的返回结果，兼容两种协议壳：
+//  1. 火山方舟标准外壳：{ResponseMetadata, Result}；
+//  2. naxis 老网关/混布节点的扁平形态：业务对象直接作为顶层 JSON 返回，
+//     例如 {"Id":"asset-...","Status":"Active",...}。
 //
 // 火山方舟 Action 入口在业务失败时仍返回 HTTP 2xx，错误只体现在 ResponseMetadata.Error 里。
 // 若只看 HTTP 状态码，这类响应会一路解析出空 Id，最终退化成 "returned empty id"，
 // 把上游真实的错误码和原因吞掉。所以这里先判 ResponseMetadata.Error。
+//
+// 扁平兜底的必要性：上游部分节点/版本不带 Result 外壳，若只按外壳解析，
+// GetAsset 会解析出空结构并被误判为 "returned empty id"，导致上游明明已是
+// Active 的素材在本地永远停在 Processing。
 func parseNaxisActionResult[T any](respBody []byte) (*T, error) {
 	var envelope struct {
 		ResponseMetadata struct {
@@ -462,7 +470,7 @@ func parseNaxisActionResult[T any](respBody []byte) (*T, error) {
 				Message string `json:"Message"`
 			} `json:"Error"`
 		} `json:"ResponseMetadata"`
-		Result T `json:"Result"`
+		Result json.RawMessage `json:"Result"`
 	}
 	if err := common.Unmarshal(respBody, &envelope); err != nil {
 		return nil, fmt.Errorf("naxis parse action result failed: %w", err)
@@ -481,7 +489,19 @@ func parseNaxisActionResult[T any](respBody []byte) (*T, error) {
 		return nil, fmt.Errorf("naxis upstream error: %s", code)
 	}
 
-	return &envelope.Result, nil
+	var result T
+	if len(envelope.Result) > 0 && string(envelope.Result) != "null" {
+		if err := common.Unmarshal(envelope.Result, &result); err != nil {
+			return nil, fmt.Errorf("naxis parse action result failed: %w", err)
+		}
+		return &result, nil
+	}
+
+	// 没有 Result 外壳：把整个 body 当作业务对象解析（扁平形态）。
+	if err := common.Unmarshal(respBody, &result); err != nil {
+		return nil, fmt.Errorf("naxis parse action result failed: %w", err)
+	}
+	return &result, nil
 }
 
 // mapNaxisActionAssetType 下游素材类型 → Action 入口的 PascalCase 取值
