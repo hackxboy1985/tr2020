@@ -4570,6 +4570,12 @@
     "Statuses treated as abnormal. Failed only triggers alerts and never auto-disables the channel; Archived is ignored.": "Statuses treated as abnormal. Failed only triggers alerts and never auto-disables the channel; Archived is ignored.",
     "Processing": "Processing",
     "Disable threshold must be greater than the alert threshold": "Disable threshold must be greater than the alert threshold",
-    "Interval must be at least 1 minute": "Interval must be at least 1 minute"
+    "Interval must be at least 1 minute": "Interval must be at least 1 minute",
+    "Upstream Path Config": "Upstream Path Config",
+    "Configure upstream API paths. Use /v1/video/generations and /v1/videos when proxying through another new-api instance.": "Configure upstream API paths. Use /v1/video/generations and /v1/videos when proxying through another new-api instance.",
+    "Validate JSON": "Validate JSON",
+    "JSON format is valid": "JSON format is valid",
+    "Skip Auto Test": "Skip Auto Test",
+    "Added {{count}} models from \"{{name}}\"": "Added {{count}} models from \"{{name}}\""
   }
 }

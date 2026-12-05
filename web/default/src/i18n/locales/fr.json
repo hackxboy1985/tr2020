@@ -4556,6 +4556,12 @@
     "Statuses treated as abnormal. Failed only triggers alerts and never auto-disables the channel; Archived is ignored.": "Statuts considérés comme anormaux. Failed déclenche uniquement des alertes et ne désactive jamais automatiquement le canal ; Archived est ignoré.",
     "Processing": "Traitement en cours",
     "Disable threshold must be greater than the alert threshold": "Le seuil de désactivation doit être supérieur au seuil d'alerte",
-    "Interval must be at least 1 minute": "L'intervalle doit être d'au moins 1 minute"
+    "Interval must be at least 1 minute": "L'intervalle doit être d'au moins 1 minute",
+    "Upstream Path Config": "Configuration du chemin amont",
+    "Configure upstream API paths. Use /v1/video/generations and /v1/videos when proxying through another new-api instance.": "Configurez les chemins d'API amont. Utilisez /v1/video/generations et /v1/videos lorsque vous passez par une autre instance new-api.",
+    "Validate JSON": "Valider le JSON",
+    "JSON format is valid": "Le format JSON est valide",
+    "Skip Auto Test": "Ignorer le test automatique",
+    "Added {{count}} models from \"{{name}}\"": "{{count}} modèles ajoutés depuis « {{name}} »"
   }
 }

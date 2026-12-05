@@ -4556,6 +4556,12 @@
     "Statuses treated as abnormal. Failed only triggers alerts and never auto-disables the channel; Archived is ignored.": "Статусы, считающиеся аномальными. Failed только вызывает оповещения и никогда не отключает канал автоматически; Archived игнорируется.",
     "Processing": "Обработка",
     "Disable threshold must be greater than the alert threshold": "Порог отключения должен быть больше порога оповещения",
-    "Interval must be at least 1 minute": "Интервал должен быть не менее 1 минуты"
+    "Interval must be at least 1 minute": "Интервал должен быть не менее 1 минуты",
+    "Upstream Path Config": "Настройка пути upstream",
+    "Configure upstream API paths. Use /v1/video/generations and /v1/videos when proxying through another new-api instance.": "Настройте пути upstream API. При проксировании через другой экземпляр new-api используйте /v1/video/generations и /v1/videos.",
+    "Validate JSON": "Проверить JSON",
+    "JSON format is valid": "Формат JSON корректен",
+    "Skip Auto Test": "Пропустить автотест",
+    "Added {{count}} models from \"{{name}}\"": "Добавлено моделей: {{count}} из «{{name}}»"
   }
 }

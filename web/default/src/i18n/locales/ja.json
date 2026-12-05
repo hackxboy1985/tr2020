@@ -4556,6 +4556,12 @@
     "Statuses treated as abnormal. Failed only triggers alerts and never auto-disables the channel; Archived is ignored.": "異常として扱うステータス。Failed はアラートのみで、チャネルを自動無効化しません。Archived は無視されます。",
     "Processing": "処理中",
     "Disable threshold must be greater than the alert threshold": "無効化しきい値はアラートしきい値より大きくする必要があります",
-    "Interval must be at least 1 minute": "間隔は少なくとも 1 分必要です"
+    "Interval must be at least 1 minute": "間隔は少なくとも 1 分必要です",
+    "Upstream Path Config": "アップストリームパス設定",
+    "Configure upstream API paths. Use /v1/video/generations and /v1/videos when proxying through another new-api instance.": "アップストリーム API パスを設定します。別の new-api インスタンス経由でプロキシする場合は /v1/video/generations と /v1/videos を使用してください。",
+    "Validate JSON": "JSON を検証",
+    "JSON format is valid": "JSON 形式は有効です",
+    "Skip Auto Test": "自動テストをスキップ",
+    "Added {{count}} models from \"{{name}}\"": "「{{name}}」から {{count}} 個のモデルを追加しました"
   }
 }

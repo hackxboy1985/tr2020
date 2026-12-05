@@ -4556,6 +4556,12 @@
     "Statuses treated as abnormal. Failed only triggers alerts and never auto-disables the channel; Archived is ignored.": "Các trạng thái được coi là bất thường. Failed chỉ kích hoạt cảnh báo và không bao giờ tự động tắt kênh; Archived bị bỏ qua.",
     "Processing": "Đang xử lý",
     "Disable threshold must be greater than the alert threshold": "Ngưỡng tắt phải lớn hơn ngưỡng cảnh báo",
-    "Interval must be at least 1 minute": "Khoảng thời gian phải ít nhất 1 phút"
+    "Interval must be at least 1 minute": "Khoảng thời gian phải ít nhất 1 phút",
+    "Upstream Path Config": "Cấu hình đường dẫn upstream",
+    "Configure upstream API paths. Use /v1/video/generations and /v1/videos when proxying through another new-api instance.": "Cấu hình đường dẫn API upstream. Khi proxy qua một instance new-api khác, hãy dùng /v1/video/generations và /v1/videos.",
+    "Validate JSON": "Kiểm tra JSON",
+    "JSON format is valid": "Định dạng JSON hợp lệ",
+    "Skip Auto Test": "Bỏ qua kiểm tra tự động",
+    "Added {{count}} models from \"{{name}}\"": "Đã thêm {{count}} mô hình từ \"{{name}}\""
   }
 }

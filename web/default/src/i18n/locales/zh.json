@@ -4661,6 +4661,9 @@
     "Statuses treated as abnormal. Failed only triggers alerts and never auto-disables the channel; Archived is ignored.": "视为异常的状态。Failed 仅触发告警、永不自动禁用渠道；Archived 不处理。",
     "Processing": "处理中",
     "Disable threshold must be greater than the alert threshold": "禁用阈值必须大于告警阈值",
-    "Interval must be at least 1 minute": "间隔至少为 1 分钟"
+    "Interval must be at least 1 minute": "间隔至少为 1 分钟",
+    "Configure upstream API paths. Use /v1/video/generations and /v1/videos when proxying through another new-api instance.": "配置上游 API 路径。当通过另一个 new-api 实例代理时，请使用 /v1/video/generations 和 /v1/videos。",
+    "JSON format is valid": "JSON 格式有效",
+    "Added {{count}} models from \"{{name}}\"": "从「{{name}}」添加了 {{count}} 个模型"
   }
 }
