@@ -67,8 +67,12 @@ func TestRefreshStaleSeedanceAssets(t *testing.T) {
 		{ID: 5, UpstreamAssetID: "", Status: "Processing"}, // 空上游 ID 直接算错误，不请求上游
 	}
 
+	// refreshStaleSeedanceAssets 用多个 worker 并发回写，persist 回调必须自己加锁。
+	var persistedMu sync.Mutex
 	persisted := make(map[int64]string)
 	stats := refreshStaleSeedanceAssets(adapter, rows, func(id int64, status string, _ string) error {
+		persistedMu.Lock()
+		defer persistedMu.Unlock()
 		persisted[id] = status
 		return nil
 	})
