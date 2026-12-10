@@ -54,6 +54,12 @@ func resolveAssetRefsForChannel(c *gin.Context, info *relaycommon.RelayInfo, req
 		"[Doubao Video] asset ref resolution start: channel_id=%d user_id=%d asset_auto_sync=%v asset_upstream_version=%s",
 		ch.Id, info.UserId, assetSettings.AssetAutoSyncEnabled(), assetSettings.AssetUpstreamVersion,
 	))
+	// 本地资产模式：素材同步接口不调上游，asset:// 引用在本地全表查出 source_url
+	// 后以普通 URL 透传上游；请求本身用的就是 URL 时不做任何改写（直接透传）。
+	if assetSettings.DoubaoAssetLocalModeEnabled() {
+		return resolveLocalAssetRefsForChannel(c, info, req, ch)
+	}
+
 	adapter, err := service.NewAssetAdapterForChannel(ch)
 	if err != nil {
 		// 素材能力不可用时不阻塞视频任务，交给上游按原有逻辑报错
@@ -87,6 +93,34 @@ func resolveAssetRefsForChannel(c *gin.Context, info *relaycommon.RelayInfo, req
 	return nil
 }
 
+// resolveLocalAssetRefsForChannel 本地资产模式下的 asset:// 解析。
+//
+// 不访问上游素材接口：按 assetId 在本地素材表查出登记的 source_url，把请求里的
+// asset://<assetId> 直接替换成该 URL。assetId 可能是在其它渠道同步登记过的，
+// 因此查询范围是整张素材表（同一用户优先，其次全表）。
+func resolveLocalAssetRefsForChannel(c *gin.Context, info *relaycommon.RelayInfo, req *relaycommon.TaskSubmitReq, ch *model.Channel) *dto.TaskError {
+	resolve := func(raw string) (string, error) {
+		sourceURL, resolveErr := service.ResolveLocalAssetSourceURL(info.UserId, raw)
+		if resolveErr != nil {
+			return "", &assetRefError{ref: raw, err: resolveErr}
+		}
+		common.SysLog(fmt.Sprintf("[Doubao Video] local asset ref resolved: channel_id=%d user_id=%d %s -> %s",
+			ch.Id, info.UserId, raw, truncateLogBody(sourceURL, 300)))
+		return sourceURL, nil
+	}
+
+	changed, err := rewriteTaskRequestAssetRefs(req, resolve)
+	if err != nil {
+		return assetRefTaskError(err)
+	}
+	if changed {
+		// 覆盖 context 中的请求，后续 BuildRequestBody 会取到改写后的版本
+		c.Set("task_request", *req)
+		common.SysLog("[Doubao Video] local asset refs rewritten to source urls")
+	}
+	return nil
+}
+
 // assetRefTaskError 资产解析失败 → 下游约定结构：
 //
 //	素材仍在同步中（可重试）：HTTP 409 + Retry-After，
@@ -111,6 +145,9 @@ func assetRefTaskError(err error) *dto.TaskError {
 	switch {
 	case errors.Is(err, service.ErrAssetNotFound):
 		message = fmt.Sprintf("asset not found: %s", assetID)
+	case errors.Is(err, service.ErrAssetSourceURLMissing):
+		// 本地资产模式：素材记录存在但没有登记 source_url，无法还原成上游 URL
+		message = fmt.Sprintf("asset has no source url: %s", assetID)
 	case errors.Is(err, service.ErrAssetRequiresReverification):
 		message = fmt.Sprintf("asset requires re-verification (status=failed): %s", assetID)
 	case errors.Is(err, service.ErrAssetNotSynced), errors.Is(err, service.ErrAssetNotReady):

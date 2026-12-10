@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
@@ -148,5 +149,89 @@ func TestRewriteTaskRequestAssetRefs(t *testing.T) {
 	bad := &relaycommon.TaskSubmitReq{Image: "asset://bad"}
 	if _, err := rewriteTaskRequestAssetRefs(bad, resolve); err == nil {
 		t.Fatalf("expected resolve error")
+	}
+}
+
+// 本地资产模式：asset:// 引用被解析成普通 URL，请求里不应再残留 asset://；
+// 请求本身用的就是 URL 时保持不变（直接透传上游）。
+func TestRewriteTaskRequestAssetRefsToURLs(t *testing.T) {
+	urls := map[string]string{
+		"asset://asset-local-1": "https://cdn.example.com/1.png",
+		"asset://asset-local-2": "https://cdn.example.com/2.mp4",
+	}
+	resolve := func(raw string) (string, error) {
+		if resolved, ok := urls[raw]; ok {
+			return resolved, nil
+		}
+		return "", fmt.Errorf("%w: %s", service.ErrAssetNotFound, raw)
+	}
+
+	req := &relaycommon.TaskSubmitReq{
+		Image:          "asset://asset-local-1",
+		Images:         []string{"https://cdn.example.com/keep.png", "asset://asset-local-1"},
+		InputReference: "https://cdn.example.com/keep.mp4",
+		Content: []map[string]interface{}{
+			{"type": "image_url", "image_url": map[string]interface{}{"url": "asset://asset-local-1"}},
+			{"type": "video_url", "video_url": map[string]interface{}{"url": "asset://asset-local-2"}},
+		},
+	}
+	changed, err := rewriteTaskRequestAssetRefs(req, resolve)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !changed {
+		t.Fatalf("expected changed=true")
+	}
+	if req.Image != urls["asset://asset-local-1"] {
+		t.Fatalf("image = %q, want resolved url", req.Image)
+	}
+	if req.Images[0] != "https://cdn.example.com/keep.png" {
+		t.Fatalf("plain url must stay untouched: %q", req.Images[0])
+	}
+	if req.Images[1] != urls["asset://asset-local-1"] {
+		t.Fatalf("image ref = %q, want resolved url", req.Images[1])
+	}
+	if req.InputReference != "https://cdn.example.com/keep.mp4" {
+		t.Fatalf("plain input_reference must stay untouched: %q", req.InputReference)
+	}
+	for i, item := range req.Content {
+		for key, value := range item {
+			if key == "type" {
+				continue
+			}
+			media, ok := value.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			if url, _ := media["url"].(string); strings.HasPrefix(url, "asset://") {
+				t.Fatalf("content[%d] still contains asset:// reference: %q", i, url)
+			}
+		}
+	}
+}
+
+// 本地资产模式：素材存在但没有 source_url → 400 InvalidParameter，错误体与其它资产错误一致。
+func TestAssetRefTaskErrorSourceURLMissing(t *testing.T) {
+	inner := fmt.Errorf("%w: asset-local-x", service.ErrAssetSourceURLMissing)
+	taskErr := assetRefTaskError(&assetRefError{ref: "asset://asset-local-x", err: inner})
+	if taskErr.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", taskErr.StatusCode, http.StatusBadRequest)
+	}
+	if taskErr.Code != "InvalidParameter" {
+		t.Fatalf("code = %q, want InvalidParameter", taskErr.Code)
+	}
+	if !taskErr.LocalError || taskErr.Error == nil {
+		t.Fatalf("asset error must be LocalError with non-nil Error")
+	}
+	body, ok := taskErr.ResponseBody.(map[string]interface{})
+	if !ok {
+		t.Fatalf("ResponseBody must be a map")
+	}
+	if body["code"] != "InvalidParameter" || body["type"] != "BadRequest" {
+		t.Fatalf("unexpected body: %+v", body)
+	}
+	message, _ := body["message"].(string)
+	if !strings.Contains(message, "has no source url") {
+		t.Fatalf("message = %q, want it to mention missing source url", message)
 	}
 }

@@ -4562,6 +4562,9 @@
     "Validate JSON": "Valider le JSON",
     "JSON format is valid": "Le format JSON est valide",
     "Skip Auto Test": "Ignorer le test automatique",
-    "Added {{count}} models from \"{{name}}\"": "{{count}} modèles ajoutés depuis « {{name}} »"
+    "Added {{count}} models from \"{{name}}\"": "{{count}} modèles ajoutés depuis « {{name}} »",
+    "Local Asset Mode": "Mode d'actifs locaux",
+    "Enable local asset mode": "Activer le mode d'actifs locaux",
+    "When enabled, asset sync APIs will not call upstream. Assets are created locally as ready-to-use records, and video generation resolves asset:// references to their stored source URL before sending upstream.": "Une fois activé, les API de synchronisation d'actifs n'appellent plus l'amont. Les actifs sont créés localement sous forme d'enregistrements prêts à l'emploi, et la génération de vidéos résout les références asset:// vers leur URL source stockée avant l'envoi en amont."
   }
 }

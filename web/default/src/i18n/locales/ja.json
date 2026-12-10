@@ -4562,6 +4562,9 @@
     "Validate JSON": "JSON を検証",
     "JSON format is valid": "JSON 形式は有効です",
     "Skip Auto Test": "自動テストをスキップ",
-    "Added {{count}} models from \"{{name}}\"": "「{{name}}」から {{count}} 個のモデルを追加しました"
+    "Added {{count}} models from \"{{name}}\"": "「{{name}}」から {{count}} 個のモデルを追加しました",
+    "Local Asset Mode": "ローカルアセットモード",
+    "Enable local asset mode": "ローカルアセットモードを有効にする",
+    "When enabled, asset sync APIs will not call upstream. Assets are created locally as ready-to-use records, and video generation resolves asset:// references to their stored source URL before sending upstream.": "有効にすると、アセット同期 API は上流を呼び出しません。アセットはそのまま利用できるレコードとしてローカルに作成され、動画生成時は asset:// 参照を保存済みのソース URL に解決してから上流へ送信します。"
   }
 }

@@ -50,6 +50,7 @@ const ADVANCED_SETTINGS_FIELDS = new Set<FieldPath<ChannelFormValues>>([
   'upstream_model_update_check_enabled',
   'upstream_model_update_auto_sync_enabled',
   'upstream_model_update_ignored_models',
+  'doubao_asset_local_mode',
   'asset_sync_auto_disable_enabled',
   'asset_sync_alert_threshold',
   'asset_sync_disable_threshold',

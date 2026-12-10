@@ -42,6 +42,7 @@ import {
   Link2,
   RefreshCw,
   Code,
+  Package,
   Route,
   Settings,
   SlidersHorizontal,
@@ -227,6 +228,7 @@ function hasAdvancedSettingsValues(values: ChannelFormValues): boolean {
     values.upstream_model_update_check_enabled ||
     values.upstream_model_update_auto_sync_enabled ||
     values.upstream_model_update_ignored_models?.trim() ||
+    values.doubao_asset_local_mode ||
     values.asset_sync_auto_disable_enabled ||
     values.asset_sync_abnormal_statuses?.includes('Failed')
   )
@@ -3514,6 +3516,41 @@ export function ChannelMutateDrawer({
                                 </>
                               )}
                             </div>
+                          </div>
+                        </div>
+                      )}
+                      {/* Local asset mode (DoubaoVideo type 54 only) */}
+                      {currentType === 54 && (
+                        <div className='border-border/60 flex flex-col gap-3 border-y py-4'>
+                          <SubHeading
+                            title={t('Local Asset Mode')}
+                            icon={<Package className='h-3.5 w-3.5' />}
+                          />
+                          <div className='divide-border space-y-0 divide-y border-y'>
+                            <FormField
+                              control={form.control}
+                              name='doubao_asset_local_mode'
+                              render={({ field }) => (
+                                <FormItem className='flex items-center justify-between gap-3 px-4 py-3'>
+                                  <div className='space-y-0.5'>
+                                    <FormLabel>
+                                      {t('Enable local asset mode')}
+                                    </FormLabel>
+                                    <FormDescription>
+                                      {t(
+                                        'When enabled, asset sync APIs will not call upstream. Assets are created locally as ready-to-use records, and video generation resolves asset:// references to their stored source URL before sending upstream.'
+                                      )}
+                                    </FormDescription>
+                                  </div>
+                                  <FormControl>
+                                    <Switch
+                                      checked={field.value === true}
+                                      onCheckedChange={field.onChange}
+                                    />
+                                  </FormControl>
+                                </FormItem>
+                              )}
+                            />
                           </div>
                         </div>
                       )}

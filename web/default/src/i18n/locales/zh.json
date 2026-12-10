@@ -4664,6 +4664,9 @@
     "Interval must be at least 1 minute": "间隔至少为 1 分钟",
     "Configure upstream API paths. Use /v1/video/generations and /v1/videos when proxying through another new-api instance.": "配置上游 API 路径。当通过另一个 new-api 实例代理时，请使用 /v1/video/generations 和 /v1/videos。",
     "JSON format is valid": "JSON 格式有效",
-    "Added {{count}} models from \"{{name}}\"": "从「{{name}}」添加了 {{count}} 个模型"
+    "Added {{count}} models from \"{{name}}\"": "从「{{name}}」添加了 {{count}} 个模型",
+    "Local Asset Mode": "本地资产模式",
+    "Enable local asset mode": "启用本地资产模式",
+    "When enabled, asset sync APIs will not call upstream. Assets are created locally as ready-to-use records, and video generation resolves asset:// references to their stored source URL before sending upstream.": "开启后，资产同步接口不再调用上游；资产会在本地创建为可直接使用的记录，生视频时 asset:// 引用会在发送上游前解析为其中存储的源 URL。"
   }
 }

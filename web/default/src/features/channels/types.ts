@@ -106,6 +106,8 @@ export interface ChannelOtherSettings {
   upstream_model_update_ignored_models?: string[]
   upstream_model_update_last_check_time?: number
   upstream_model_update_last_detected_models?: string[]
+  // 本地资产模式（仅 DoubaoVideo 渠道，type 54）
+  doubao_asset_local_mode?: boolean
   // 资产同步健康检测（仅 DoubaoVideo 渠道，type 54）
   asset_sync_auto_disable_enabled?: boolean
   asset_sync_alert_threshold?: number

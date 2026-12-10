@@ -4562,6 +4562,9 @@
     "Validate JSON": "Kiểm tra JSON",
     "JSON format is valid": "Định dạng JSON hợp lệ",
     "Skip Auto Test": "Bỏ qua kiểm tra tự động",
-    "Added {{count}} models from \"{{name}}\"": "Đã thêm {{count}} mô hình từ \"{{name}}\""
+    "Added {{count}} models from \"{{name}}\"": "Đã thêm {{count}} mô hình từ \"{{name}}\"",
+    "Local Asset Mode": "Chế độ tài nguyên cục bộ",
+    "Enable local asset mode": "Bật chế độ tài nguyên cục bộ",
+    "When enabled, asset sync APIs will not call upstream. Assets are created locally as ready-to-use records, and video generation resolves asset:// references to their stored source URL before sending upstream.": "Khi bật, các API đồng bộ tài nguyên sẽ không gọi lên upstream. Tài nguyên được tạo cục bộ dưới dạng bản ghi sẵn sàng sử dụng, và khi tạo video, các tham chiếu asset:// sẽ được phân giải thành URL nguồn đã lưu trước khi gửi lên upstream."
   }
 }

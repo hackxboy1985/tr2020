@@ -103,6 +103,23 @@ func SeedanceCreateAssetGroup(c *gin.Context) {
 		return
 	}
 
+	// 本地资产模式：不调用上游，直接在本地建组
+	if service.IsAssetLocalModeChannel(channel) {
+		resp, localErr := service.CreateLocalAssetGroup(userID, channel, req)
+		if localErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": localErr.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"Result": map[string]interface{}{
+			"Id":          resp.ID,
+			"LocalId":     resp.ID,
+			"Name":        resp.Name,
+			"Description": resp.Description,
+			"GroupType":   resp.GroupType,
+		}})
+		return
+	}
+
 	// 使用适配器创建素材组
 	resp, err := adapter.CreateAssetGroup(req)
 	if err != nil {
@@ -153,11 +170,11 @@ func SeedanceListAssetGroups(c *gin.Context) {
 		items := []map[string]interface{}{}
 		for _, g := range groups {
 			item := map[string]interface{}{
-				"Id":          g.UpstreamGroupID,
-				"Name":        g.Name,
-				"GroupType":   g.GroupType,
-				"CreateTime":  formatTime(g.CreatedAt),
-				"UpdateTime":  formatTime(g.UpdatedAt),
+				"Id":         g.UpstreamGroupID,
+				"Name":       g.Name,
+				"GroupType":  g.GroupType,
+				"CreateTime": formatTime(g.CreatedAt),
+				"UpdateTime": formatTime(g.UpdatedAt),
 			}
 			if g.Description != "" {
 				item["Description"] = g.Description
@@ -206,6 +223,19 @@ func SeedanceGetAssetGroup(c *gin.Context) {
 	g, err := resolveAssetGroup(c, userID, channel.Id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "asset group not found"})
+		return
+	}
+
+	// 本地资产模式：只查本地表，不访问上游
+	if service.IsAssetLocalModeChannel(channel) {
+		c.JSON(http.StatusOK, gin.H{"Result": map[string]interface{}{
+			"Id":          g.UpstreamGroupID,
+			"Name":        g.Name,
+			"Description": g.Description,
+			"GroupType":   g.GroupType,
+			"CreateTime":  formatTime(g.CreatedAt),
+			"UpdateTime":  formatTime(g.UpdatedAt),
+		}})
 		return
 	}
 
@@ -280,6 +310,13 @@ func seedanceModifyAssetGroup(c *gin.Context) {
 		return
 	}
 
+	// 本地资产模式：不调上游，只更新本地表
+	if service.IsAssetLocalModeChannel(channel) {
+		_ = model.UpdateSeedanceAssetGroupRaw(g.ID, req.Name, req.Description, "")
+		c.JSON(http.StatusOK, gin.H{"success": true})
+		return
+	}
+
 	upstreamGroupID, err := ensureSeedanceAssetGroupUpstreamID(userID, adapter, channel, g)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
@@ -321,6 +358,13 @@ func SeedanceDeleteAssetGroup(c *gin.Context) {
 	g, err := resolveAssetGroup(c, userID, channel.Id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "asset group not found"})
+		return
+	}
+
+	// 本地资产模式：没有上游素材组，只做本地软删
+	if service.IsAssetLocalModeChannel(channel) {
+		_ = model.SoftDeleteSeedanceAssetGroup(g.ID, userID)
+		c.JSON(http.StatusOK, gin.H{"success": true})
 		return
 	}
 
@@ -405,7 +449,7 @@ func SeedanceCreateAsset(c *gin.Context) {
 		GroupID     string `json:"GroupId"`
 		URL         string `json:"URL"`
 		AssetType   string `json:"AssetType"`
-		Type        string `json:"Type"`        // 兼容字段：支持 Type 作为 AssetType 的别名
+		Type        string `json:"Type"` // 兼容字段：支持 Type 作为 AssetType 的别名
 		Name        string `json:"Name"`
 		ProjectName string `json:"ProjectName"` // 官方字段：项目名称（可选）
 		Force       bool   `json:"Force"`       // true=强制重新上传，忽略本地缓存
@@ -446,6 +490,30 @@ func SeedanceCreateAsset(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"Result": result})
 			return
 		}
+	}
+
+	// 本地资产模式：不调上游素材接口，本地落一条 Active 资产后直接返回。
+	// 下游拿到的 asset:// 引用在生视频时会由本地解析成 source_url（URL）透传上游。
+	if service.IsAssetLocalModeChannel(channel) {
+		resp, localErr := service.CreateLocalAsset(userID, channel, service.CreateAssetRequest{
+			GroupID:     req.GroupID,
+			URL:         req.URL,
+			AssetType:   req.AssetType,
+			Name:        req.Name,
+			ProjectName: req.ProjectName,
+		})
+		if localErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": localErr.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"Result": map[string]interface{}{
+			"Id":       resp.ID,
+			"LocalId":  resp.ID,
+			"AssetRef": "asset://" + resp.ID,
+			"Status":   resp.Status,
+			"GroupId":  resp.GroupID,
+		}})
+		return
 	}
 
 	// 如果没有指定 GroupID，自动创建默认素材组
@@ -565,13 +633,13 @@ func SeedanceListAssets(c *gin.Context) {
 		items := []map[string]interface{}{}
 		for _, a := range assets {
 			item := map[string]interface{}{
-				"Id":          a.UpstreamAssetID,
-				"GroupId":     a.UpstreamGroupID,
-				"Name":        a.Name,
-				"AssetType":   a.AssetType,
-				"Status":      a.Status,
-				"CreateTime":  formatTime(a.CreatedAt),
-				"UpdateTime":  formatTime(a.UpdatedAt),
+				"Id":         a.UpstreamAssetID,
+				"GroupId":    a.UpstreamGroupID,
+				"Name":       a.Name,
+				"AssetType":  a.AssetType,
+				"Status":     a.Status,
+				"CreateTime": formatTime(a.CreatedAt),
+				"UpdateTime": formatTime(a.UpdatedAt),
 			}
 			if a.SourceURL != "" {
 				item["URL"] = a.SourceURL
@@ -754,6 +822,28 @@ func SeedanceGetAsset(c *gin.Context) {
 		return
 	}
 
+	// 本地资产模式：只查本地表，不访问上游
+	if service.IsAssetLocalModeChannel(channel) {
+		result := map[string]interface{}{
+			"Id":        a.UpstreamAssetID,
+			"Status":    a.Status,
+			"Name":      a.Name,
+			"GroupId":   a.UpstreamGroupID,
+			"AssetType": a.AssetType,
+		}
+		if a.SourceURL != "" {
+			result["URL"] = a.SourceURL
+		}
+		if a.CreatedAt > 0 {
+			result["CreateTime"] = formatTime(a.CreatedAt)
+		}
+		if a.UpdatedAt > 0 {
+			result["UpdateTime"] = formatTime(a.UpdatedAt)
+		}
+		c.JSON(http.StatusOK, gin.H{"Result": result})
+		return
+	}
+
 	// 换渠道后旧素材在当前渠道没有绑定时，按 source_url 惰性补登记
 	upstreamAssetID, err := ensureSeedanceAssetUpstreamID(userID, adapter, channel, a)
 	if err != nil {
@@ -835,6 +925,19 @@ func seedanceModifyAsset(c *gin.Context) {
 		return
 	}
 
+	// 本地资产模式：不调上游，只更新本地可改字段（Name）
+	if service.IsAssetLocalModeChannel(channel) {
+		if name := strings.TrimSpace(req.Name); name != "" {
+			a.Name = name
+			if saveErr := model.UpdateSeedanceAsset(a); saveErr != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "update asset failed"})
+				return
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true})
+		return
+	}
+
 	upstreamAssetID, err := ensureSeedanceAssetUpstreamID(userID, adapter, channel, a)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
@@ -870,6 +973,13 @@ func SeedanceDeleteAsset(c *gin.Context) {
 	a, err := resolveAsset(c, userID, channel.Id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "asset not found"})
+		return
+	}
+
+	// 本地资产模式：没有上游素材，只做本地软删
+	if service.IsAssetLocalModeChannel(channel) {
+		_ = model.SoftDeleteSeedanceAsset(a.ID, userID)
+		c.JSON(http.StatusOK, gin.H{"success": true})
 		return
 	}
 

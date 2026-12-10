@@ -4576,6 +4576,9 @@
     "Validate JSON": "Validate JSON",
     "JSON format is valid": "JSON format is valid",
     "Skip Auto Test": "Skip Auto Test",
-    "Added {{count}} models from \"{{name}}\"": "Added {{count}} models from \"{{name}}\""
+    "Added {{count}} models from \"{{name}}\"": "Added {{count}} models from \"{{name}}\"",
+    "Local Asset Mode": "Local Asset Mode",
+    "Enable local asset mode": "Enable local asset mode",
+    "When enabled, asset sync APIs will not call upstream. Assets are created locally as ready-to-use records, and video generation resolves asset:// references to their stored source URL before sending upstream.": "When enabled, asset sync APIs will not call upstream. Assets are created locally as ready-to-use records, and video generation resolves asset:// references to their stored source URL before sending upstream."
   }
 }

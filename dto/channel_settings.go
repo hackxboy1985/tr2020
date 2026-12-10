@@ -55,6 +55,12 @@ type ChannelOtherSettings struct {
 	// DoubaoDefaultPriority 下游未传 priority 时下发的缺省值，范围 [0,9]。
 	// 未配置（nil）使用内置缺省 5；配置越界时忽略并回退内置缺省。
 	DoubaoDefaultPriority *int `json:"doubao_default_priority,omitempty"`
+	// DoubaoAssetLocalMode 本地资产模式开关（仅 DoubaoVideo 素材链路生效）。
+	// 未配置（nil）或 false：素材接口照常调用上游，生视频时 asset:// 引用换成本渠道上游素材 ID；
+	// true：素材同步接口（建组/建资产/查询/更新/删除）不调上游，直接在本地落一条 Active 资产，
+	//       生视频时请求里的 asset://<assetId> 在本地全表查出 source_url，以普通 URL 透传上游；
+	//       请求本身用的就是 URL 时原样透传。适用于上游不支持素材库、只能按 URL 生视频的中转渠道。
+	DoubaoAssetLocalMode *bool `json:"doubao_asset_local_mode,omitempty"`
 	// Seedance Gateway 素材库/人脸认证服务地址，例如 https://sd.dawnloadai.com:9444
 	SeedanceAssetBaseUrl string `json:"seedance_asset_base_url,omitempty"`
 	// SeedanceRelayMode 为 true 时，素材接口调用下游 new-api 路径（/api/seedance/assets 等）
@@ -136,6 +142,15 @@ func (s ChannelOtherSettings) AssetAutoSyncEnabled() bool {
 		return true
 	}
 	return *s.AssetAutoSync
+}
+
+// DoubaoAssetLocalModeEnabled 豆包视频渠道「本地资产模式」是否开启。
+// 未配置（nil）默认关闭，保持原有调用上游素材接口的行为。
+func (s ChannelOtherSettings) DoubaoAssetLocalModeEnabled() bool {
+	if s.DoubaoAssetLocalMode == nil {
+		return false
+	}
+	return *s.DoubaoAssetLocalMode
 }
 
 func (s *ChannelOtherSettings) IsOpenRouterEnterprise() bool {

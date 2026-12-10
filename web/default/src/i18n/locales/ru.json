@@ -4562,6 +4562,9 @@
     "Validate JSON": "Проверить JSON",
     "JSON format is valid": "Формат JSON корректен",
     "Skip Auto Test": "Пропустить автотест",
-    "Added {{count}} models from \"{{name}}\"": "Добавлено моделей: {{count}} из «{{name}}»"
+    "Added {{count}} models from \"{{name}}\"": "Добавлено моделей: {{count}} из «{{name}}»",
+    "Local Asset Mode": "Режим локальных ассетов",
+    "Enable local asset mode": "Включить режим локальных ассетов",
+    "When enabled, asset sync APIs will not call upstream. Assets are created locally as ready-to-use records, and video generation resolves asset:// references to their stored source URL before sending upstream.": "Если включено, API синхронизации ассетов не обращаются к вышестоящему сервису. Ассеты создаются локально в виде готовых к использованию записей, а при генерации видео ссылки asset:// преобразуются в сохранённый исходный URL перед отправкой вышестоящему сервису."
   }
 }

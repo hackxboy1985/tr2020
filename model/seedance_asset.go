@@ -140,6 +140,17 @@ func GetSeedanceAssetByUpstreamIDAnyChannel(upstreamAssetID string, userID int) 
 	return &a, err
 }
 
+// GetSeedanceAssetByUpstreamIDGlobal 全表按上游素材 ID 查询（不限用户与渠道）。
+//
+// 本地资产模式解析 assetId → source_url 时使用：下游传入的 assetId 可能是在其它渠道
+// （甚至其它用户账号下）同步登记过的素材，此时不能只按当前渠道/当前用户过滤。
+func GetSeedanceAssetByUpstreamIDGlobal(upstreamAssetID string) (*SeedanceAsset, error) {
+	var a SeedanceAsset
+	err := DB.Where("deleted_at = 0 AND upstream_asset_id = ?", upstreamAssetID).
+		Order("id desc").First(&a).Error
+	return &a, err
+}
+
 // GetSeedanceAssetBySourceURLInChannel 在指定渠道内按 source_url（+ 类型）查已有绑定。
 func GetSeedanceAssetBySourceURLInChannel(sourceURL string, userID int, channelID int, assetType string) (*SeedanceAsset, error) {
 	var a SeedanceAsset

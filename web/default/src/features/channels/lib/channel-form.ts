@@ -254,6 +254,8 @@ export const channelFormSchema = z
     upstream_model_update_check_enabled: z.boolean().optional(),
     upstream_model_update_auto_sync_enabled: z.boolean().optional(),
     upstream_model_update_ignored_models: z.string().optional(),
+    // Local asset mode (stored in settings JSON, DoubaoVideo only)
+    doubao_asset_local_mode: z.boolean().optional(),
     // Asset sync health monitoring (stored in settings JSON, DoubaoVideo only)
     asset_sync_auto_disable_enabled: z.boolean().optional(),
     asset_sync_alert_threshold: z.number().int().min(1).max(50).optional(),
@@ -402,6 +404,8 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   upstream_model_update_check_enabled: false,
   upstream_model_update_auto_sync_enabled: false,
   upstream_model_update_ignored_models: '',
+  // Local asset mode (DoubaoVideo only)
+  doubao_asset_local_mode: false,
   // Asset sync health monitoring (DoubaoVideo only)
   asset_sync_auto_disable_enabled: false,
   asset_sync_alert_threshold: ASSET_SYNC_DEFAULT_ALERT_THRESHOLD,
@@ -463,6 +467,7 @@ export function transformChannelToFormDefaults(
   let upstreamModelUpdateCheckEnabled = false
   let upstreamModelUpdateAutoSyncEnabled = false
   let upstreamModelUpdateIgnoredModels = ''
+  let doubaoAssetLocalMode = false
   let assetSyncAutoDisableEnabled = false
   let assetSyncAlertThreshold = ASSET_SYNC_DEFAULT_ALERT_THRESHOLD
   let assetSyncDisableThreshold = ASSET_SYNC_DEFAULT_DISABLE_THRESHOLD
@@ -495,6 +500,7 @@ export function transformChannelToFormDefaults(
       )
         ? parsed.upstream_model_update_ignored_models.join(',')
         : ''
+      doubaoAssetLocalMode = parsed.doubao_asset_local_mode === true
       assetSyncAutoDisableEnabled =
         parsed.asset_sync_auto_disable_enabled === true
       assetSyncAlertThreshold = toPositiveInt(
@@ -569,6 +575,8 @@ export function transformChannelToFormDefaults(
     upstream_model_update_check_enabled: upstreamModelUpdateCheckEnabled,
     upstream_model_update_auto_sync_enabled: upstreamModelUpdateAutoSyncEnabled,
     upstream_model_update_ignored_models: upstreamModelUpdateIgnoredModels,
+    // Local asset mode (DoubaoVideo only)
+    doubao_asset_local_mode: doubaoAssetLocalMode,
     // Asset sync health monitoring (DoubaoVideo only)
     asset_sync_auto_disable_enabled: assetSyncAutoDisableEnabled,
     asset_sync_alert_threshold: assetSyncAlertThreshold,
@@ -702,6 +710,8 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
 
   // Asset sync health monitoring settings (DoubaoVideo only)
   if (formData.type === DOUBAO_VIDEO_CHANNEL_TYPE) {
+    settingsObj.doubao_asset_local_mode =
+      formData.doubao_asset_local_mode === true
     const alertThreshold =
       formData.asset_sync_alert_threshold ?? ASSET_SYNC_DEFAULT_ALERT_THRESHOLD
     settingsObj.asset_sync_auto_disable_enabled =
@@ -720,6 +730,7 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
     settingsObj.asset_sync_abnormal_statuses =
       normalizeAssetSyncAbnormalStatuses(formData.asset_sync_abnormal_statuses)
   } else {
+    delete settingsObj.doubao_asset_local_mode
     delete settingsObj.asset_sync_auto_disable_enabled
     delete settingsObj.asset_sync_alert_threshold
     delete settingsObj.asset_sync_disable_threshold

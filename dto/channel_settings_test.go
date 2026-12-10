@@ -1,6 +1,10 @@
 package dto
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/QuantumNous/new-api/common"
+)
 
 func TestAssetSyncHealthDefaults(t *testing.T) {
 	var settings ChannelOtherSettings
@@ -49,5 +53,36 @@ func TestAssetSyncAbnormalStatusSet(t *testing.T) {
 	set = settings.AssetSyncAbnormalStatusSet()
 	if !set["Processing"] || set["Failed"] {
 		t.Fatalf("fallback set = %+v, want only Processing", set)
+	}
+}
+
+// DoubaoAssetLocalMode 本地资产模式开关默认关闭，显式 true 才开启。
+func TestDoubaoAssetLocalModeDisabledByDefault(t *testing.T) {
+	var settings ChannelOtherSettings
+	if settings.DoubaoAssetLocalModeEnabled() {
+		t.Fatalf("local asset mode must be disabled when unset")
+	}
+
+	enabled := true
+	settings.DoubaoAssetLocalMode = &enabled
+	if !settings.DoubaoAssetLocalModeEnabled() {
+		t.Fatalf("local asset mode must be enabled when set to true")
+	}
+
+	disabled := false
+	settings.DoubaoAssetLocalMode = &disabled
+	if settings.DoubaoAssetLocalModeEnabled() {
+		t.Fatalf("local asset mode must be disabled when set to false")
+	}
+}
+
+// 渠道 other/settings JSON 里写 doubao_asset_local_mode=true 必须能被解析出来。
+func TestDoubaoAssetLocalModeJSONTag(t *testing.T) {
+	var settings ChannelOtherSettings
+	if err := common.UnmarshalJsonStr(`{"doubao_asset_local_mode":true}`, &settings); err != nil {
+		t.Fatalf("unmarshal settings failed: %v", err)
+	}
+	if !settings.DoubaoAssetLocalModeEnabled() {
+		t.Fatalf("doubao_asset_local_mode=true must enable local asset mode")
 	}
 }
