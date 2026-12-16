@@ -2,6 +2,7 @@ package ali
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -74,15 +75,21 @@ type AliVideoOutput struct {
 	OrigPrompt    string `json:"orig_prompt,omitempty"`
 	ActualPrompt  string `json:"actual_prompt,omitempty"`
 	VideoURL      string `json:"video_url,omitempty"`
+	LastFrameURL  string `json:"last_frame_url,omitempty"`
+	OutputFormat  string `json:"output_format,omitempty"`
 	Code          string `json:"code,omitempty"`
 	Message       string `json:"message,omitempty"`
 }
 
 // AliUsage 使用统计
 type AliUsage struct {
-	Duration   dto.IntValue `json:"duration,omitempty"`
-	VideoCount dto.IntValue `json:"video_count,omitempty"`
-	SR         dto.IntValue `json:"SR,omitempty"`
+	Duration            json.Number  `json:"duration,omitempty"`
+	InputVideoDuration  *float64     `json:"input_video_duration,omitempty"`
+	OutputVideoDuration *float64     `json:"output_video_duration,omitempty"`
+	FPS                 int          `json:"fps,omitempty"`
+	Ratio               string       `json:"ratio,omitempty"`
+	VideoCount          dto.IntValue `json:"video_count,omitempty"`
+	SR                  dto.IntValue `json:"SR,omitempty"`
 }
 
 type AliMetadata struct {
@@ -113,16 +120,25 @@ type TaskAdaptor struct {
 	ChannelType int
 	apiKey      string
 	baseURL     string
+	happyWan    []byte
 }
 
 func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
 	a.ChannelType = info.ChannelType
-	a.baseURL = info.ChannelBaseUrl
+	a.baseURL = strings.TrimRight(info.ChannelBaseUrl, "/")
 	a.apiKey = info.ApiKey
 }
 
 func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycommon.RelayInfo) (taskErr *dto.TaskError) {
-	// ValidateMultipartDirect 负责解析并将原始 TaskSubmitReq 存入 context
+	if info.OriginModelName == "happywan" || c.GetString("model_mapping") != "" {
+		happy, err := isHappyWanRequest(c, info)
+		if err != nil {
+			return service.TaskErrorWrapperLocal(err, "model_mapping_failed", http.StatusBadRequest)
+		}
+		if happy {
+			return a.validateHappyWan(c, info)
+		}
+	}
 	return relaycommon.ValidateMultipartDirect(c, info)
 }
 
@@ -139,6 +155,12 @@ func (a *TaskAdaptor) BuildRequestHeader(c *gin.Context, req *http.Request, info
 }
 
 func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayInfo) (io.Reader, error) {
+	if info.UpstreamModelName == "happywan" {
+		if a.happyWan == nil {
+			return nil, fmt.Errorf("missing validated happywan request")
+		}
+		return bytes.NewReader(a.happyWan), nil
+	}
 	taskReq, err := relaycommon.GetTaskRequest(c)
 	if err != nil {
 		return nil, errors.Wrap(err, "get_task_request_failed")
@@ -346,6 +368,10 @@ func (a *TaskAdaptor) convertToAliRequest(info *relaycommon.RelayInfo, req relay
 // EstimateBilling 根据用户请求参数计算 OtherRatios（时长、分辨率等）。
 // 在 ValidateRequestAndSetAction 之后、价格计算之前调用。
 func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInfo) map[string]float64 {
+	// HappyWan uses the configured per-call price; -1 denotes automatic duration, not a multiplier.
+	if info.UpstreamModelName == "happywan" {
+		return nil
+	}
 	taskReq, err := relaycommon.GetTaskRequest(c)
 	if err != nil {
 		return nil
@@ -425,7 +451,7 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 		return nil, fmt.Errorf("invalid task_id")
 	}
 
-	uri := fmt.Sprintf("%s/api/v1/tasks/%s", baseUrl, taskID)
+	uri := fmt.Sprintf("%s/api/v1/tasks/%s", strings.TrimRight(baseUrl, "/"), taskID)
 
 	req, err := http.NewRequest(http.MethodGet, uri, nil)
 	if err != nil {
@@ -502,6 +528,15 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(task *model.Task) ([]byte, error) {
 
 	// 设置视频URL（核心字段）
 	openAIResp.SetMetadata("url", aliResp.Output.VideoURL)
+	if aliResp.Output.LastFrameURL != "" {
+		openAIResp.SetMetadata("last_frame_url", aliResp.Output.LastFrameURL)
+	}
+	if aliResp.Output.OutputFormat != "" {
+		openAIResp.SetMetadata("output_format", aliResp.Output.OutputFormat)
+	}
+	if aliResp.Usage != nil && aliResp.Usage.OutputVideoDuration != nil {
+		openAIResp.SetMetadata("usage", aliResp.Usage)
+	}
 
 	// 错误处理
 	if aliResp.Code != "" {
