@@ -11,6 +11,8 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
+	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/service"
@@ -133,6 +135,21 @@ func (a *TaskAdaptor) validateHappyWan(c *gin.Context, info *relaycommon.RelayIn
 	if err != nil {
 		return invalid(err)
 	}
+	// Price the normalized upstream fields, including aliases and metadata overrides.
+	// Keep the original duration (-1 or absent) in the generated upstream request.
+	if p.Resolution == nil {
+		resolution := "1080P"
+		p.Resolution = &resolution
+	}
+	if p.Duration == nil || *p.Duration == -1 {
+		estimated := 45
+		p.Duration = &estimated
+	}
+	billingBody, err := common.Marshal(req)
+	if err != nil {
+		return invalid(err)
+	}
+	info.BillingRequestInput = &billingexpr.RequestInput{Body: billingBody}
 	if req.Input.Prompt != nil {
 		task.Prompt = *req.Input.Prompt
 	}
@@ -145,6 +162,40 @@ func (a *TaskAdaptor) validateHappyWan(c *gin.Context, info *relaycommon.RelayIn
 	}
 	c.Set("task_request", task)
 	return nil
+}
+
+// AdjustBillingOnComplete replays the frozen per-second rule with actual usage.
+// usage.duration already includes the input video; audio and images add no seconds.
+func (a *TaskAdaptor) AdjustBillingOnComplete(task *model.Task, result *relaycommon.TaskInfo) int {
+	bc := task.PrivateData.BillingContext
+	if bc == nil || bc.HappyWanPricing == nil || result.Status != model.TaskStatusSuccess {
+		return 0
+	}
+	var resp AliVideoResponse
+	if err := common.Unmarshal(task.Data, &resp); err != nil || resp.Usage == nil {
+		return 0
+	}
+	u := resp.Usage
+	seconds, _ := u.Duration.Float64()
+	if seconds <= 0 && u.OutputVideoDuration != nil {
+		seconds = *u.OutputVideoDuration
+		if u.InputVideoDuration != nil {
+			seconds += *u.InputVideoDuration
+		}
+	}
+	if seconds <= 0 || (u.SR != 480 && u.SR != 720 && u.SR != 1080) {
+		return 0
+	}
+	body, err := common.Marshal(map[string]any{"parameters": map[string]any{"duration": seconds, "resolution": fmt.Sprintf("%dP", u.SR)}})
+	if err != nil {
+		return 0
+	}
+	settled, err := billingexpr.ComputeTieredQuotaWithRequest(bc.HappyWanPricing, billingexpr.TokenParams{}, billingexpr.RequestInput{Body: body})
+	if err != nil {
+		common.SysError(fmt.Sprintf("HappyWan settlement %s: %v", task.TaskID, err))
+		return 0
+	}
+	return settled.ActualQuotaAfterGroup
 }
 
 func (r *happyWanRequest) validate() error {

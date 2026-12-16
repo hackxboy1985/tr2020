@@ -368,7 +368,7 @@ func (a *TaskAdaptor) convertToAliRequest(info *relaycommon.RelayInfo, req relay
 // EstimateBilling 根据用户请求参数计算 OtherRatios（时长、分辨率等）。
 // 在 ValidateRequestAndSetAction 之后、价格计算之前调用。
 func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInfo) map[string]float64 {
-	// HappyWan uses the configured per-call price; -1 denotes automatic duration, not a multiplier.
+	// The v2 expression already includes duration. Never multiply it a second time.
 	if info.UpstreamModelName == "happywan" {
 		return nil
 	}

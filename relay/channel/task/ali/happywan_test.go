@@ -12,6 +12,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -82,6 +83,35 @@ func checkHappyWanSubmit(t *testing.T, body, want string) {
 	require.Equal(t, info.PublicTaskID, video.ID)
 	require.Equal(t, "queued", video.Status)
 	require.NotContains(t, recorder.Body.String(), id)
+}
+
+func TestHappyWanSettlement(t *testing.T) {
+	const expr = `v2: tier("happywan", (param("parameters.resolution") == "480P" ? 0.30 : (param("parameters.resolution") == "720P" ? 0.60 : 1.20)) * isnull(param("parameters.duration"), 0.0))`
+	snap := &billingexpr.BillingSnapshot{ExprString: expr, ExprHash: billingexpr.ExprHashString(expr), ExprVersion: 2, QuotaPerUnit: 500000, GroupRatio: 1}
+	for _, tc := range []struct {
+		name, usage string
+		ratio       float64
+		want        int
+	}{
+		{"input already included", `{"SR":480,"duration":7.0,"input_video_duration":5.0,"output_video_duration":2.0}`, 1, 1050000},
+		{"fractional components", `{"SR":720,"input_video_duration":3.0,"output_video_duration":2.7}`, 1, 1710000},
+		{"30 seconds", `{"SR":720,"duration":30}`, 1, 9000000},
+		{"45 seconds", `{"SR":720,"duration":45}`, 1, 13500000},
+		{"group discount", `{"SR":1080,"duration":10}`, 0.5, 3000000},
+		{"no usage", "null", 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snap.GroupRatio = tc.ratio
+			task := &model.Task{Data: []byte(`{"output":{"task_status":"SUCCEEDED"},"usage":` + tc.usage + "}")}
+			task.PrivateData.BillingContext = &model.TaskBillingContext{HappyWanPricing: snap}
+			a := &TaskAdaptor{}
+			result, err := a.ParseTaskResult(task.Data)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, a.AdjustBillingOnComplete(task, result))
+			task.PrivateData.BillingContext.HappyWanPricing = nil
+			require.Zero(t, a.AdjustBillingOnComplete(task, result))
+		})
+	}
 }
 
 func TestHappyWanResult(t *testing.T) {

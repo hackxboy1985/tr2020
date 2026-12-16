@@ -1381,6 +1381,8 @@
     "Enable model performance metrics": "Enable model performance metrics",
     "Enable OIDC": "Enable OIDC",
     "Enable or disable this channel": "Enable or disable this channel",
+    "Refresh HappyWan status on request": "Refresh HappyWan status on request",
+    "Check the upstream provider for unfinished tasks. When off, return the last saved status.": "Check the upstream provider for unfinished tasks. When off, return the last saved status.",
     "Enable or disable this model": "Enable or disable this model",
     "Enable Passkey": "Enable Passkey",
     "Enable Performance Monitoring": "Enable Performance Monitoring",

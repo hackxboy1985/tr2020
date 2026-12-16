@@ -1381,6 +1381,8 @@
     "Enable model performance metrics": "モデル性能メトリクスを有効化",
     "Enable OIDC": "OIDCを有効にする",
     "Enable or disable this channel": "このチャネルを有効または無効にする",
+    "Refresh HappyWan status on request": "照会時に HappyWan の状態を更新",
+    "Check the upstream provider for unfinished tasks. When off, return the last saved status.": "未完了のタスクのみプロバイダーに問い合わせます。オフの場合は保存済みの状態を返します。",
     "Enable or disable this model": "このモデルを有効または無効にする",
     "Enable Passkey": "Passkeyを有効にする",
     "Enable Performance Monitoring": "パフォーマンス監視を有効にする",

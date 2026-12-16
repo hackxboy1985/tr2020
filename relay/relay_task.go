@@ -490,7 +490,7 @@ func videoFetchByIDRespBodyBuilder(c *gin.Context) (respBody []byte, taskResp *d
 	isOpenAIVideoAPI := strings.HasPrefix(c.Request.RequestURI, "/v1/videos/")
 	isDoubaoOfficialAPI := strings.Contains(c.Request.RequestURI, "/api/v3/contents/generations/tasks")
 
-	// Gemini/Vertex 支持实时查询：用户 fetch 时直接从上游拉取最新状态
+	// HappyWan 在两种视频接口共用的路径刷新，保留各接口原有的响应格式。
 	if realtimeResp := tryRealtimeFetch(originTask, isOpenAIVideoAPI); len(realtimeResp) > 0 {
 		respBody = realtimeResp
 		return
@@ -540,9 +540,11 @@ func videoFetchByIDRespBodyBuilder(c *gin.Context) (respBody []byte, taskResp *d
 	// OpenAI Video API 格式: 走各 adaptor 的 ConvertToOpenAIVideo
 	if isOpenAIVideoAPI {
 		// 尝试从上游实时拉取最新状态（如果开启了强制查询）
-		if realtimeResp := tryOpenAIVideoRealtimeFetch(originTask, c); len(realtimeResp) > 0 {
-			respBody = realtimeResp
-			return
+		if !isHappyWanTask(originTask) {
+			if realtimeResp := tryOpenAIVideoRealtimeFetch(originTask, c); len(realtimeResp) > 0 {
+				respBody = realtimeResp
+				return
+			}
 		}
 
 		adaptor := GetTaskAdaptor(originTask.Platform)
@@ -755,7 +757,7 @@ func tryOpenAIVideoRealtimeFetch(task *model.Task, c *gin.Context) []byte {
 	if channelModel.Other != "" {
 		var otherSettings dto.ChannelOtherSettings
 		if err := common.Unmarshal([]byte(channelModel.Other), &otherSettings); err == nil {
-			alwaysFetch = otherSettings.OpenAIVideoAlwaysFetchUpstream
+			alwaysFetch = otherSettings.OpenAIVideoAlwaysFetchUpstream != nil && *otherSettings.OpenAIVideoAlwaysFetchUpstream
 		}
 	}
 
@@ -845,15 +847,38 @@ func tryOpenAIVideoRealtimeFetch(task *model.Task, c *gin.Context) []byte {
 	return openAIVideoData
 }
 
-// tryRealtimeFetch 尝试从上游实时拉取 Gemini/Vertex 任务状态。
-// 仅当渠道类型为 Gemini 或 Vertex 时触发；其他渠道或出错时返回 nil。
-// 当非 OpenAI Video API 时，还会构建自定义格式的响应体。
+func isHappyWanTask(task *model.Task) bool {
+	if task.Platform != constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeAli)) {
+		return false
+	}
+	name := task.Properties.UpstreamModelName
+	if name == "" {
+		name = task.Properties.OriginModelName
+	}
+	if name == "" {
+		name = task.ModelName
+	}
+	return name == "happywan"
+}
+
+// tryRealtimeFetch refreshes the stored task before rendering either video API.
 func tryRealtimeFetch(task *model.Task, isOpenAIVideoAPI bool) []byte {
+	happyWan := isHappyWanTask(task)
+	if happyWan && (task.Status == model.TaskStatusSuccess || task.Status == model.TaskStatusFailure || task.Status == model.TaskStatusCancelled) {
+		return nil
+	}
 	channelModel, err := model.GetChannelById(task.ChannelId, true)
 	if err != nil {
 		return nil
 	}
-	if channelModel.Type != constant.ChannelTypeVertexAi && channelModel.Type != constant.ChannelTypeGemini {
+	if happyWan {
+		if channelModel.Type != constant.ChannelTypeAli {
+			return nil
+		}
+		if enabled := channelModel.GetOtherSettings().OpenAIVideoAlwaysFetchUpstream; enabled != nil && !*enabled {
+			return nil
+		}
+	} else if channelModel.Type != constant.ChannelTypeVertexAi && channelModel.Type != constant.ChannelTypeGemini {
 		return nil
 	}
 
@@ -867,7 +892,11 @@ func tryRealtimeFetch(task *model.Task, isOpenAIVideoAPI bool) []byte {
 		return nil
 	}
 
-	resp, err := adaptor.FetchTask(baseURL, channelModel.Key, map[string]any{
+	key := channelModel.Key
+	if happyWan && task.PrivateData.Key != "" {
+		key = task.PrivateData.Key
+	}
+	resp, err := adaptor.FetchTask(baseURL, key, map[string]any{
 		"task_id": task.GetUpstreamTaskID(),
 		"action":  task.Action,
 	}, proxy)
@@ -891,7 +920,7 @@ func tryRealtimeFetch(task *model.Task, isOpenAIVideoAPI bool) []byte {
 	body = task.Data
 
 	// OpenAI Video API 由调用者的 ConvertToOpenAIVideo 分支处理
-	if isOpenAIVideoAPI {
+	if isOpenAIVideoAPI || happyWan {
 		return nil
 	}
 

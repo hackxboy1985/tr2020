@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -79,6 +80,29 @@ func TestApplyVideoTaskResultBillingOnce(t *testing.T) {
 			adaptor.result = &relaycommon.TaskInfo{Status: model.TaskStatusInProgress, Progress: "50%"}
 			require.NoError(t, ApplyVideoTaskResult(context.Background(), adaptor, task, []byte("{}")))
 			require.EqualValues(t, tc.status, task.Status)
+		})
+	}
+}
+
+func TestHappyWanQuotaPersistedOnce(t *testing.T) {
+	for _, actual := range []int{3000, 7000} {
+		t.Run(fmt.Sprint(actual), func(t *testing.T) {
+			truncate(t)
+			seedUser(t, 403, 10000)
+			seedToken(t, 403, 403, "sk-happywan-test", 10000)
+			seedChannel(t, 403)
+			task := makeTask(403, 403, 5000, 403, BillingSourceWallet, 0)
+			task.PrivateData.BillingContext.HappyWanPricing = &billingexpr.BillingSnapshot{ExprVersion: 2}
+			require.NoError(t, model.DB.Create(task).Error)
+			stale := *task
+			adaptor := &resultBillingAdaptor{result: &relaycommon.TaskInfo{Status: model.TaskStatusSuccess, Url: "https://example.org/result.mp4"}, actualQuota: actual}
+			for _, item := range []*model.Task{task, &stale} {
+				require.NoError(t, ApplyVideoTaskResult(context.Background(), adaptor, item, []byte("{}")))
+			}
+			require.Equal(t, actual, stale.Quota)
+			require.Equal(t, 15000-actual, getUserQuota(t, 403))
+			require.Equal(t, 15000-actual, getTokenRemainQuota(t, 403))
+			require.Equal(t, int64(1), countLogs(t))
 		})
 	}
 }

@@ -1381,6 +1381,8 @@
     "Enable model performance metrics": "Включить метрики производительности моделей",
     "Enable OIDC": "Включить OIDC",
     "Enable or disable this channel": "Включить или отключить этот канал",
+    "Refresh HappyWan status on request": "Обновлять статус HappyWan по запросу",
+    "Check the upstream provider for unfinished tasks. When off, return the last saved status.": "Запрашивать статус незавершённых задач у поставщика. Если отключено, возвращается последний сохранённый статус.",
     "Enable or disable this model": "Включить или отключить эту модель",
     "Enable Passkey": "Включить Passkey",
     "Enable Performance Monitoring": "Включить мониторинг производительности",

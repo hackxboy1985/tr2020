@@ -649,6 +649,12 @@ func RelayTask(c *gin.Context) {
 			OriginModelName: relayInfo.OriginModelName,
 			PerCallBilling:  common.StringsContains(constant.TaskPricePatches, relayInfo.OriginModelName) || relayInfo.PriceData.UsePrice,
 		}
+		// HappyWan 的最终计费时长包含参考视频，提交时还不知道实际用量。
+		if snap := relayInfo.TieredBillingSnapshot; relayInfo.ChannelType == constant.ChannelTypeAli && relayInfo.UpstreamModelName == "happywan" && snap != nil && snap.ExprVersion == 2 && strings.Contains(snap.ExprString, "parameters.duration") {
+			bc := task.PrivateData.BillingContext
+			bc.HappyWanPricing = snap
+			bc.PerCallBilling = false
+		}
 		task.Quota = result.Quota
 		task.Data = result.TaskData
 		task.Action = relayInfo.Action

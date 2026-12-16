@@ -1384,6 +1384,8 @@
     "Enable model performance metrics": "启用模型性能指标",
     "Enable OIDC": "启用 OIDC",
     "Enable or disable this channel": "启用或禁用此渠道",
+    "Refresh HappyWan status on request": "用户查询时同步 HappyWan 任务状态",
+    "Check the upstream provider for unfinished tasks. When off, return the last saved status.": "仅对未完成的任务查询上游。关闭后，用户查询只返回已保存的状态。",
     "Enable or disable this model": "启用或禁用此模型",
     "Enable Passkey": "启用 Passkey",
     "Enable Performance Monitoring": "启用性能监控",

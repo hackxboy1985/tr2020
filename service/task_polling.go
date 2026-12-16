@@ -638,7 +638,17 @@ func settleTaskBillingOnComplete(ctx context.Context, adaptor TaskPollingAdaptor
 	preQuota := task.Quota
 	// 1. 优先让 adaptor 决定最终额度
 	if actualQuota := adaptor.AdjustBillingOnComplete(task, taskResult); actualQuota > 0 {
-		RecalculateTaskQuota(ctx, task, actualQuota, "adaptor计费调整", responseBody)
+		reason := "adaptor计费调整"
+		bc := task.PrivateData.BillingContext
+		if bc != nil && bc.HappyWanPricing != nil {
+			reason = "HappyWan 视频输入及输出总时长结算"
+		}
+		RecalculateTaskQuota(ctx, task, actualQuota, reason, responseBody)
+		if task.Quota != preQuota && bc != nil && bc.HappyWanPricing != nil {
+			if err := model.DB.Model(task).Where("status = ? AND quota = ?", model.TaskStatusSuccess, preQuota).UpdateColumn("quota", task.Quota).Error; err != nil {
+				logger.LogError(ctx, fmt.Sprintf("保存任务 %s 结算额度失败: %v", task.TaskID, err))
+			}
+		}
 		if task.Quota == preQuota {
 			recordTaskCompletionLog(task, responseBody)
 		}

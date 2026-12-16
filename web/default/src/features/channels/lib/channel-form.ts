@@ -238,6 +238,7 @@ export const channelFormSchema = z
     system_prompt: z.string().optional(),
     system_prompt_override: z.boolean().optional(),
     // Type-specific settings (stored in settings JSON)
+    openai_video_always_fetch_upstream: z.boolean().optional(),
     is_enterprise_account: z.boolean().optional(), // OpenRouter specific
     vertex_key_type: z.enum(['json', 'api_key']).optional(), // Vertex AI specific
     aws_key_type: z.enum(['ak_sk', 'api_key']).optional(), // AWS specific
@@ -389,6 +390,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   system_prompt: '',
   system_prompt_override: false,
   // Type-specific settings
+  openai_video_always_fetch_upstream: true,
   is_enterprise_account: false,
   vertex_key_type: 'json',
   aws_key_type: 'ak_sk',
@@ -455,6 +457,15 @@ export function transformChannelToFormDefaults(
   // Parse type-specific settings from settings field
   let vertexKeyType: 'json' | 'api_key' = 'json'
   let azureResponsesVersion = ''
+  let fetchHappyWanStatus = true
+  if (channel.type === 17 && channel.other) {
+    try {
+      fetchHappyWanStatus =
+        JSON.parse(channel.other)?.openai_video_always_fetch_upstream !== false
+    } catch {
+      // Legacy Ali channels may store a plugin name instead of JSON.
+    }
+  }
   let isEnterpriseAccount = false
   let awsKeyType: 'ak_sk' | 'api_key' = 'ak_sk'
   let allowServiceTier = false
@@ -482,6 +493,9 @@ export function transformChannelToFormDefaults(
       const parsed = JSON.parse(channel.settings)
       vertexKeyType = parsed.vertex_key_type || 'json'
       azureResponsesVersion = parsed.azure_responses_version || ''
+      if (typeof parsed.openai_video_always_fetch_upstream === 'boolean') {
+        fetchHappyWanStatus = parsed.openai_video_always_fetch_upstream
+      }
       isEnterpriseAccount = parsed.openrouter_enterprise === true
       awsKeyType = parsed.aws_key_type || 'ak_sk'
       allowServiceTier = parsed.allow_service_tier === true
@@ -561,6 +575,7 @@ export function transformChannelToFormDefaults(
     // Channel extra settings
     ...extraSettings,
     // Type-specific settings
+    openai_video_always_fetch_upstream: fetchHappyWanStatus,
     is_enterprise_account: isEnterpriseAccount,
     vertex_key_type: vertexKeyType,
     azure_responses_version: azureResponsesVersion,
@@ -616,6 +631,11 @@ function buildSettingsJSON(formData: ChannelFormValues): string {
       // eslint-disable-next-line no-console
       console.error('Failed to parse existing settings:', error)
     }
+  }
+
+  if (formData.type === 17) {
+    settingsObj.openai_video_always_fetch_upstream =
+      formData.openai_video_always_fetch_upstream !== false
   }
 
   // Add vertex_key_type for Vertex AI channels (type 41)

@@ -1381,6 +1381,8 @@
     "Enable model performance metrics": "Bật chỉ số hiệu năng mô hình",
     "Enable OIDC": "Bật OIDC",
     "Enable or disable this channel": "Bật hoặc tắt kênh này",
+    "Refresh HappyWan status on request": "Cập nhật trạng thái HappyWan khi tra cứu",
+    "Check the upstream provider for unfinished tasks. When off, return the last saved status.": "Truy vấn nhà cung cấp cho các tác vụ chưa hoàn tất. Khi tắt, trả về trạng thái đã lưu gần nhất.",
     "Enable or disable this model": "Bật hoặc tắt mô hình này",
     "Enable Passkey": "Bật khóa truy cập",
     "Enable Performance Monitoring": "Bật giám sát hiệu suất",

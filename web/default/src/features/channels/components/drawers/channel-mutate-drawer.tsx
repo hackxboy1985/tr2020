@@ -1812,19 +1812,18 @@ export function ChannelMutateDrawer({
                         control={form.control}
                         name='other'
                         render={({ field }) => {
-                          const [jsonError, setJsonError] = useState<
-                            string | null
-                          >(null)
-                          const validateJson = useCallback(() => {
+                          const validateJson = () => {
                             try {
                               JSON.parse(field.value || '')
-                              setJsonError(null)
+                              form.clearErrors('other')
                               toast.success(t('JSON format is valid'))
                             } catch (e) {
-                              setJsonError((e as Error).message)
+                              form.setError('other', {
+                                message: (e as Error).message,
+                              })
                               toast.error(t('Invalid JSON format'))
                             }
-                          }, [field.value])
+                          }
                           return (
                             <FormItem>
                               <div className='flex items-center justify-between'>
@@ -1847,11 +1846,6 @@ export function ChannelMutateDrawer({
                                   {...field}
                                 />
                               </FormControl>
-                              {jsonError && (
-                                <p className='text-destructive text-xs'>
-                                  {jsonError}
-                                </p>
-                              )}
                               <FormDescription>
                                 {t(
                                   'Configure upstream API paths. Use /v1/video/generations and /v1/videos when proxying through another new-api instance.'
@@ -1904,6 +1898,33 @@ export function ChannelMutateDrawer({
                               )}
                             </FormDescription>
                             <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
+
+                    {currentType === 17 && (
+                      <FormField
+                        control={form.control}
+                        name='openai_video_always_fetch_upstream'
+                        render={({ field }) => (
+                          <FormItem className={sideDrawerSwitchItemClassName()}>
+                            <div className='flex flex-col gap-0.5'>
+                              <FormLabel>
+                                {t('Refresh HappyWan status on request')}
+                              </FormLabel>
+                              <FormDescription className='text-xs'>
+                                {t(
+                                  'Check the upstream provider for unfinished tasks. When off, return the last saved status.'
+                                )}
+                              </FormDescription>
+                            </div>
+                            <FormControl>
+                              <Switch
+                                checked={field.value !== false}
+                                onCheckedChange={field.onChange}
+                              />
+                            </FormControl>
                           </FormItem>
                         )}
                       />
