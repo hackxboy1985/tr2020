@@ -110,6 +110,37 @@ export const getAllTaskLogs = (params: GetTaskLogsParams) =>
 export const getUserTaskLogs = (params: GetTaskLogsParams) =>
   fetchLogs('/api/task', params, false)
 
+interface TaskSettlementResponse {
+  success: boolean
+  message?: string
+  data?: {
+    count: number
+    quota: number
+    charge_count: number
+    charge_quota: number
+    skipped: number
+    digest: string
+    failed: number
+    insufficient?: number[]
+  }
+}
+
+export async function previewTaskSettlement() {
+  const { data } = await api.post<TaskSettlementResponse>(
+    '/api/task/settlement/preview',
+    {}
+  )
+  return data
+}
+
+export async function applyTaskSettlement(digest: string) {
+  const { data } = await api.post<TaskSettlementResponse>(
+    '/api/task/settlement/apply',
+    { digest }
+  )
+  return data
+}
+
 // ============================================================================
 // Prompt Log API
 // ============================================================================

@@ -349,6 +349,8 @@ func SetApiRouter(router *gin.Engine) {
 			taskRoute.GET("/self", middleware.UserAuth(), controller.GetUserTask)
 			taskRoute.GET("/", middleware.AdminAuth(), controller.GetAllTask)
 			taskRoute.GET("/export", middleware.AdminAuth(), controller.ExportAllTasks)
+			taskRoute.POST("/settlement/preview", middleware.AdminAuth(), middleware.CriticalRateLimit(), controller.PreviewTaskSettlement)
+			taskRoute.POST("/settlement/apply", middleware.AdminAuth(), middleware.CriticalRateLimit(), controller.ApplyTaskSettlement)
 		}
 
 		vendorRoute := apiRouter.Group("/vendors")
