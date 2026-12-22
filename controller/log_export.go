@@ -45,9 +45,21 @@ func exportLogs(c *gin.Context, isAdmin bool) {
 	taskId := c.Query("task_id")
 	upstreamTaskId := c.Query("upstream_task_id")
 
-	// 普通用户不允许使用 upstream_task_id 筛选
+	// 普通用户只能导出自己的日志，忽略仅管理员可用的筛选参数。
+	userId := c.GetInt("id")
 	if !isAdmin {
+		username = ""
+		channel = 0
+		channelType = 0
 		upstreamTaskId = ""
+	}
+	getLogs := func(logType int) ([]*model.Log, error) {
+		if isAdmin {
+			logs, _, err := model.GetAllLogs(logType, startTimestamp, endTimestamp, modelName, username, tokenName, 0, 999999, channel, channelType, group, requestId, upstreamRequestId, taskId, upstreamTaskId)
+			return logs, err
+		}
+		logs, _, err := model.GetUserLogs(userId, logType, startTimestamp, endTimestamp, modelName, tokenName, 0, 999999, group, requestId, upstreamRequestId, taskId, "")
+		return logs, err
 	}
 
 	// 导出逻辑：如果 logType=0（所有类型），只导出消费(2)和退款(6)
@@ -56,14 +68,14 @@ func exportLogs(c *gin.Context, isAdmin bool) {
 
 	if logType == 0 {
 		// 查询消费记录
-		logsConsume, _, errConsume := model.GetAllLogs(2, startTimestamp, endTimestamp, modelName, username, tokenName, 0, 999999, channel, channelType, group, requestId, upstreamRequestId, taskId, upstreamTaskId)
+		logsConsume, errConsume := getLogs(2)
 		if errConsume != nil {
 			common.ApiError(c, errConsume)
 			return
 		}
 
 		// 查询退款记录
-		logsRefund, _, errRefund := model.GetAllLogs(6, startTimestamp, endTimestamp, modelName, username, tokenName, 0, 999999, channel, channelType, group, requestId, upstreamRequestId, taskId, upstreamTaskId)
+		logsRefund, errRefund := getLogs(6)
 		if errRefund != nil {
 			common.ApiError(c, errRefund)
 			return
@@ -77,7 +89,7 @@ func exportLogs(c *gin.Context, isAdmin bool) {
 		})
 	} else {
 		// 查询指定类型的日志
-		logs, _, err = model.GetAllLogs(logType, startTimestamp, endTimestamp, modelName, username, tokenName, 0, 999999, channel, channelType, group, requestId, upstreamRequestId, taskId, upstreamTaskId)
+		logs, err = getLogs(logType)
 		if err != nil {
 			common.ApiError(c, err)
 			return
