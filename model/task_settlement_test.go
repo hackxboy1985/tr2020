@@ -67,6 +67,9 @@ func TestHistoricalSettlement(t *testing.T) {
 	require.Equal(t, -50, logs[0].Quota)
 	require.Equal(t, -100, logs[1].Quota)
 	require.Equal(t, 130, logs[2].Quota)
+	for _, l := range logs {
+		require.Equal(t, "vtask_", l.TaskId[:6], "repair log must use canonical task ID")
+	}
 	require.NoError(t, db.Model(&user).UpdateColumn("quota", 40).Error)
 	retry := run("")
 	require.Equal(t, 1, retry.ChargeCount)

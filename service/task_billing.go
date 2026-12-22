@@ -68,6 +68,14 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo) {
 		}
 		other["response_body"] = TruncateBody(responseBody)
 	}
+	// 豆包官方格式在落库时会把任务号替换为上游任务号；消费流水必须使用同一口径，
+	// 否则用户拿到的任务号查不到初始消费记录。
+	taskID := info.PublicTaskID
+	if c.GetBool("doubao_official_format") {
+		if upstreamTaskID, ok := other["upstream_task_id"].(string); ok && upstreamTaskID != "" {
+			taskID = upstreamTaskID
+		}
+	}
 	model.RecordConsumeLog(c, info.UserId, model.RecordConsumeLogParams{
 		ChannelId: info.ChannelId,
 		ModelName: info.OriginModelName,
@@ -77,7 +85,7 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo) {
 		TokenId:   info.TokenId,
 		Group:     info.UsingGroup,
 		Other:     other,
-		TaskId:    info.PublicTaskID,
+		TaskId:    taskID,
 	})
 	model.UpdateUserUsedQuotaAndRequestCount(info.UserId, info.PriceData.Quota)
 	model.UpdateChannelUsedQuota(info.ChannelId, info.PriceData.Quota)

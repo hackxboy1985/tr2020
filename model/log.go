@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -17,6 +18,74 @@ import (
 	"github.com/bytedance/gopkg/util/gopool"
 	"gorm.io/gorm"
 )
+
+// resolveLogTaskIDs turns either the public or upstream task ID into the set of
+// task_id values under which this task's logs were written. Small indexed lookups
+// keep the main query on idx_logs_task_id instead of forcing a scan through OR.
+func resolveLogTaskIDs(db *gorm.DB, taskID string) []string {
+	seen := map[string]struct{}{}
+	add := func(id string) {
+		if id != "" {
+			seen[id] = struct{}{}
+		}
+	}
+	var rows []struct {
+		TaskId         string
+		UpstreamTaskId string
+	}
+	collect := func(column string) {
+		rows = rows[:0]
+		if err := db.Model(&Log{}).Select("task_id", "upstream_task_id").Where(column+" = ?", taskID).Limit(20).Find(&rows).Error; err != nil {
+			return
+		}
+		for _, row := range rows {
+			add(row.TaskId)
+			add(row.UpstreamTaskId)
+		}
+	}
+	collect("task_id")
+	collect("upstream_task_id")
+	if len(seen) == 0 {
+		return []string{taskID}
+	}
+	ids := make([]string, 0, len(seen))
+	for id := range seen {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// applyTaskIDFilter matches all known IDs for a task and keeps the indexed
+// task_id predicate suitable for large log tables.
+func applyTaskIDFilter(tx *gorm.DB, taskID string, prefix string) *gorm.DB {
+	if taskID == "" {
+		return tx
+	}
+	ids := resolveLogTaskIDs(tx.Session(&gorm.Session{NewDB: true}), taskID)
+	return tx.Where(prefix+"task_id IN ?", ids)
+}
+
+// applyUpstreamTaskIDFilter uses idx_logs_upstream_task_id when the dedicated
+// column has matches, and only falls back to the JSON predicate for legacy rows.
+func applyUpstreamTaskIDFilter(tx *gorm.DB, upstreamTaskID string, prefix string) *gorm.DB {
+	if upstreamTaskID == "" {
+		return tx
+	}
+	var existingID int
+	err := tx.Session(&gorm.Session{NewDB: true}).Model(&Log{}).Select("id").Where(prefix+"upstream_task_id = ?", upstreamTaskID).Limit(1).Scan(&existingID).Error
+	if err == nil && existingID > 0 {
+		return tx.Where(prefix+"upstream_task_id = ?", upstreamTaskID)
+	}
+	switch {
+	case common.UsingPostgreSQL:
+		return tx.Where(fmt.Sprintf("(%[1]supstream_task_id = ? OR (%[1]supstream_task_id = '' AND %[1]sother IS NOT NULL AND %[1]sother::text != '' AND %[1]sother->>'upstream_task_id' = ?))", prefix), upstreamTaskID, upstreamTaskID)
+	case common.UsingMySQL:
+		return tx.Where(fmt.Sprintf("(%[1]supstream_task_id = ? OR (%[1]supstream_task_id = '' AND %[1]sother IS NOT NULL AND %[1]sother != '' AND JSON_UNQUOTE(JSON_EXTRACT(%[1]sother, '$.upstream_task_id')) = ?))", prefix), upstreamTaskID, upstreamTaskID)
+	default:
+		return tx.Where(fmt.Sprintf("(%[1]supstream_task_id = ? OR (%[1]supstream_task_id = '' AND %[1]sother IS NOT NULL AND %[1]sother != '' AND json_extract(%[1]sother, '$.upstream_task_id') = ?))", prefix), upstreamTaskID, upstreamTaskID)
+	}
+}
 
 func applyExplicitLogTextFilter(tx *gorm.DB, column string, value string) (*gorm.DB, error) {
 	if value == "" {
@@ -497,18 +566,10 @@ func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName
 		tx = tx.Where("logs.upstream_request_id = ?", upstreamRequestId)
 	}
 	if taskId != "" {
-		tx = tx.Where("logs.task_id = ?", taskId)
+		tx = applyTaskIDFilter(tx, taskId, "logs.")
 	}
 	if upstreamTaskId != "" {
-		// 混合查询：优先使用独立字段，回退到JSON查询（兼容存量数据）
-		if common.UsingPostgreSQL {
-			tx = tx.Where("(logs.upstream_task_id = ? OR (logs.upstream_task_id = '' AND logs.other IS NOT NULL AND logs.other::text != '' AND logs.other->>'upstream_task_id' = ?))", upstreamTaskId, upstreamTaskId)
-		} else if common.UsingMySQL {
-			tx = tx.Where("(logs.upstream_task_id = ? OR (logs.upstream_task_id = '' AND logs.other IS NOT NULL AND logs.other != '' AND JSON_UNQUOTE(JSON_EXTRACT(logs.other, '$.upstream_task_id')) = ?))", upstreamTaskId, upstreamTaskId)
-		} else {
-			// SQLite
-			tx = tx.Where("(logs.upstream_task_id = ? OR (logs.upstream_task_id = '' AND logs.other IS NOT NULL AND logs.other != '' AND json_extract(logs.other, '$.upstream_task_id') = ?))", upstreamTaskId, upstreamTaskId)
-		}
+		tx = applyUpstreamTaskIDFilter(tx, upstreamTaskId, "logs.")
 	}
 	if startTimestamp != 0 {
 		tx = tx.Where("logs.created_at >= ?", startTimestamp)
@@ -600,18 +661,10 @@ func GetUserLogs(userId int, logType int, startTimestamp int64, endTimestamp int
 		tx = tx.Where("logs.upstream_request_id = ?", upstreamRequestId)
 	}
 	if taskId != "" {
-		tx = tx.Where("logs.task_id = ?", taskId)
+		tx = applyTaskIDFilter(tx, taskId, "logs.")
 	}
 	if upstreamTaskId != "" {
-		// 混合查询：优先使用独立字段，回退到JSON查询（兼容存量数据）
-		if common.UsingPostgreSQL {
-			tx = tx.Where("(logs.upstream_task_id = ? OR (logs.upstream_task_id = '' AND logs.other IS NOT NULL AND logs.other::text != '' AND logs.other->>'upstream_task_id' = ?))", upstreamTaskId, upstreamTaskId)
-		} else if common.UsingMySQL {
-			tx = tx.Where("(logs.upstream_task_id = ? OR (logs.upstream_task_id = '' AND logs.other IS NOT NULL AND logs.other != '' AND JSON_UNQUOTE(JSON_EXTRACT(logs.other, '$.upstream_task_id')) = ?))", upstreamTaskId, upstreamTaskId)
-		} else {
-			// SQLite
-			tx = tx.Where("(logs.upstream_task_id = ? OR (logs.upstream_task_id = '' AND logs.other IS NOT NULL AND logs.other != '' AND json_extract(logs.other, '$.upstream_task_id') = ?))", upstreamTaskId, upstreamTaskId)
-		}
+		tx = applyUpstreamTaskIDFilter(tx, upstreamTaskId, "logs.")
 	}
 	if startTimestamp != 0 {
 		tx = tx.Where("logs.created_at >= ?", startTimestamp)
@@ -668,22 +721,12 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 		rpmTpmQuery = rpmTpmQuery.Where("upstream_request_id = ?", upstreamRequestId)
 	}
 	if taskId != "" {
-		tx = tx.Where("task_id = ?", taskId)
-		rpmTpmQuery = rpmTpmQuery.Where("task_id = ?", taskId)
+		tx = applyTaskIDFilter(tx, taskId, "")
+		rpmTpmQuery = applyTaskIDFilter(rpmTpmQuery, taskId, "")
 	}
 	if upstreamTaskId != "" {
-		// 混合查询：优先使用独立字段，回退到JSON查询（兼容存量数据）
-		if common.UsingPostgreSQL {
-			tx = tx.Where("(upstream_task_id = ? OR (upstream_task_id = '' AND other IS NOT NULL AND other::text != '' AND other->>'upstream_task_id' = ?))", upstreamTaskId, upstreamTaskId)
-			rpmTpmQuery = rpmTpmQuery.Where("(upstream_task_id = ? OR (upstream_task_id = '' AND other IS NOT NULL AND other::text != '' AND other->>'upstream_task_id' = ?))", upstreamTaskId, upstreamTaskId)
-		} else if common.UsingMySQL {
-			tx = tx.Where("(upstream_task_id = ? OR (upstream_task_id = '' AND other IS NOT NULL AND other != '' AND JSON_UNQUOTE(JSON_EXTRACT(other, '$.upstream_task_id')) = ?))", upstreamTaskId, upstreamTaskId)
-			rpmTpmQuery = rpmTpmQuery.Where("(upstream_task_id = ? OR (upstream_task_id = '' AND other IS NOT NULL AND other != '' AND JSON_UNQUOTE(JSON_EXTRACT(other, '$.upstream_task_id')) = ?))", upstreamTaskId, upstreamTaskId)
-		} else {
-			// SQLite
-			tx = tx.Where("(upstream_task_id = ? OR (upstream_task_id = '' AND other IS NOT NULL AND other != '' AND json_extract(other, '$.upstream_task_id') = ?))", upstreamTaskId, upstreamTaskId)
-			rpmTpmQuery = rpmTpmQuery.Where("(upstream_task_id = ? OR (upstream_task_id = '' AND other IS NOT NULL AND other != '' AND json_extract(other, '$.upstream_task_id') = ?))", upstreamTaskId, upstreamTaskId)
-		}
+		tx = applyUpstreamTaskIDFilter(tx, upstreamTaskId, "")
+		rpmTpmQuery = applyUpstreamTaskIDFilter(rpmTpmQuery, upstreamTaskId, "")
 	}
 	if startTimestamp != 0 {
 		tx = tx.Where("created_at >= ?", startTimestamp)

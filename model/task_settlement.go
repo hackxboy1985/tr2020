@@ -135,7 +135,7 @@ func settlementCandidate(db *gorm.DB, t *Task) (settlementItem, error) {
 	if err := db.Model(&TaskSettlement{}).Where("original_log_id = ? OR task_row_id = ?", l.Id, t.ID).Count(&receipts).Error; err != nil || receipts != 0 {
 		return empty, err
 	}
-	return settlementItem{ID: t.ID, Finish: finish, Original: l.Id, User: t.UserId, Token: l.TokenId, Channel: t.ChannelId, Pre: t.Quota, Delta: actual - t.Quota, Tokens: tokens, Task: l.TaskId, Upstream: l.UpstreamTaskId, Model: l.ModelName}, nil
+	return settlementItem{ID: t.ID, Finish: finish, Original: l.Id, User: t.UserId, Token: l.TokenId, Channel: t.ChannelId, Pre: t.Quota, Delta: actual - t.Quota, Tokens: tokens, Task: t.TaskID, Upstream: l.UpstreamTaskId, Model: l.ModelName}, nil
 }
 
 func unsettled(db *gorm.DB) *gorm.DB {
