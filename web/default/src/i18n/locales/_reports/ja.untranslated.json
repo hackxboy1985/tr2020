@@ -1,0 +1,17 @@
+{
+  "Model Config": "Model Config",
+  "Pre-deduct calculation": "Pre-deduct calculation",
+  "Price/s is configured for 720p only. 1080p and above are calculated at 2× the 720p price.": "Price/s is configured for 720p only. 1080p and above are calculated at 2× the 720p price.",
+  "Feishu": "Feishu",
+  "Feishu Webhook URL": "Feishu Webhook URL",
+  "Copy from Feishu group bot settings": "Copy from Feishu group bot settings",
+  "Feishu Signing Secret": "Feishu Signing Secret",
+  "Optional signing key": "Optional signing key",
+  "Leave empty if signature validation is not enabled": "Leave empty if signature validation is not enabled",
+  "1. Add a custom bot in your Feishu group": "1. Add a custom bot in your Feishu group",
+  "2. Copy the webhook URL": "2. Copy the webhook URL",
+  "3. Optionally set up a signing secret for security": "3. Optionally set up a signing secret for security",
+  "4. Paste the webhook URL above": "4. Paste the webhook URL above",
+  "Feishu Bot Documentation": "Feishu Bot Documentation",
+  "admin@example.com; ops@example.com": "admin@example.com; ops@example.com"
+}
