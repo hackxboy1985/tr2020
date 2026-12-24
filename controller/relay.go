@@ -33,6 +33,17 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+// shouldSettleHappyWanActualUsage determines eligibility from the channel/model and
+// a frozen v2 snapshot, not from human-entered expression punctuation. Settlement
+// replays that snapshot with actual upstream usage.duration and SR.
+func shouldSettleHappyWanActualUsage(info *relaycommon.RelayInfo) bool {
+	if info == nil || info.ChannelMeta == nil {
+		return false
+	}
+	snap := info.TieredBillingSnapshot
+	return info.ChannelType == constant.ChannelTypeAli && info.UpstreamModelName == "happywan" && snap != nil && snap.ExprVersion == 2
+}
+
 func relayHandler(c *gin.Context, info *relaycommon.RelayInfo) *types.NewAPIError {
 	var err *types.NewAPIError
 	switch info.RelayMode {
@@ -650,9 +661,9 @@ func RelayTask(c *gin.Context) {
 			PerCallBilling:  common.StringsContains(constant.TaskPricePatches, relayInfo.OriginModelName) || relayInfo.PriceData.UsePrice,
 		}
 		// HappyWan 的最终计费时长包含参考视频，提交时还不知道实际用量。
-		if snap := relayInfo.TieredBillingSnapshot; relayInfo.ChannelType == constant.ChannelTypeAli && relayInfo.UpstreamModelName == "happywan" && snap != nil && snap.ExprVersion == 2 && strings.Contains(snap.ExprString, "parameters.duration") {
+		if shouldSettleHappyWanActualUsage(relayInfo) {
 			bc := task.PrivateData.BillingContext
-			bc.HappyWanPricing = snap
+			bc.HappyWanPricing = relayInfo.TieredBillingSnapshot
 			bc.PerCallBilling = false
 		}
 		task.Quota = result.Quota
