@@ -20,6 +20,7 @@ WHERE upstream_task_id <> ''
 GROUP BY upstream_task_id
 HAVING COUNT(DISTINCT task_id) > 1
    AND COUNT(DISTINCT CASE WHEN task_id LIKE 'task\_%' AND task_id <> upstream_task_id THEN task_id END) = 1;
+ALTER TABLE tmp_local_task_id_map ADD PRIMARY KEY (upstream_id);
 
  -- 预览：2026-12-25 16:35 为 groups=20968、logs_to_update=20968（以实际结果为准）
  -- MySQL 不允许同一条语句多次引用同一张临时表（1137 Can't reopen table），拆成两条。
@@ -37,11 +38,13 @@ WHERE l.task_id = m.upstream_id;
 
 CREATE TABLE tasks_taskid_bak_20261225 LIKE tasks;
 INSERT INTO tasks_taskid_bak_20261225
-SELECT DISTINCT t.* FROM tasks t
-JOIN tmp_local_task_id_map m
-  ON t.task_id = m.upstream_id
-  OR JSON_UNQUOTE(JSON_EXTRACT(t.private_data, '$.upstream_task_id')) = m.upstream_id
-WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(t.private_data, '$.public_task_id')), '') = '';
+SELECT t.* FROM tasks t
+WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(t.private_data, '$.public_task_id')), '') = ''
+  AND EXISTS (
+      SELECT 1 FROM tmp_local_task_id_map m
+      WHERE m.upstream_id = t.task_id
+         OR m.upstream_id = JSON_UNQUOTE(JSON_EXTRACT(t.private_data, '$.upstream_task_id'))
+  );
 
 CREATE TABLE taskid_local_map_bak_20261225 AS
 SELECT * FROM tmp_local_task_id_map;
