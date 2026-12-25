@@ -25,16 +25,16 @@ FROM logs l JOIN tmp_local_task_id_map m
   ON l.upstream_task_id = m.upstream_id AND l.task_id = m.upstream_id;
 SELECT COUNT(*) AS logs_backup FROM logs_taskid_bak_20261225;
 
+SELECT COUNT(*) AS tasks_to_backup
+FROM tasks t JOIN tmp_local_task_id_map m ON t.task_id = m.upstream_id
+WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(t.private_data, '$.public_task_id')), '') = '';
+
 -- 补 tasks 备份（之前那张是空的）
 TRUNCATE TABLE tasks_taskid_bak_20261225;
 INSERT INTO tasks_taskid_bak_20261225
 SELECT t.* FROM tasks t
-WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(t.private_data, '$.public_task_id')), '') = ''
-  AND EXISTS (
-      SELECT 1 FROM tmp_local_task_id_map m
-      WHERE m.upstream_id = t.task_id
-         OR m.upstream_id = JSON_UNQUOTE(JSON_EXTRACT(t.private_data, '$.upstream_task_id'))
-  );
+JOIN tmp_local_task_id_map m ON t.task_id = m.upstream_id
+WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(t.private_data, '$.public_task_id')), '') = '';
 
 CREATE TABLE taskid_local_map_bak_20261225 AS
 SELECT * FROM tmp_local_task_id_map;
@@ -58,9 +58,7 @@ SET l.other = CASE
 WHERE l.task_id = m.upstream_id;
 
 UPDATE tasks t
-JOIN tmp_local_task_id_map m
-  ON t.task_id = m.upstream_id
-  OR JSON_UNQUOTE(JSON_EXTRACT(t.private_data, '$.upstream_task_id')) = m.upstream_id
+JOIN tmp_local_task_id_map m ON t.task_id = m.upstream_id
 SET t.private_data = JSON_SET(
         CASE WHEN t.private_data IS NULL OR t.private_data = '' THEN '{}' ELSE t.private_data END,
         '$.public_task_id', m.local_id)
