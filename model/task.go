@@ -151,6 +151,7 @@ func (m Properties) Value() (driver.Value, error) {
 }
 
 type TaskPrivateData struct {
+	PublicTaskID   string `json:"public_task_id,omitempty"` // 本地公开任务 ID（提交时预生成的 task_xxxx 格式）
 	Key            string `json:"key,omitempty"`
 	UpstreamTaskID string `json:"upstream_task_id,omitempty"` // 上游真实 task ID
 	OriTaskID      string `json:"ori_task_id,omitempty"`      // 上游源头任务 ID（如豆包 cgt-... 格式）
@@ -180,6 +181,15 @@ type TaskBillingContext struct {
 func (t *Task) GetUpstreamTaskID() string {
 	if t.PrivateData.UpstreamTaskID != "" {
 		return t.PrivateData.UpstreamTaskID
+	}
+	return t.TaskID
+}
+
+// GetLocalTaskID 获取本地公开任务 ID（提交时预生成的 task_xxxx 格式）。
+// 旧数据未保存 PublicTaskID 时回退到 TaskID。
+func (t *Task) GetLocalTaskID() string {
+	if t.PrivateData.PublicTaskID != "" {
+		return t.PrivateData.PublicTaskID
 	}
 	return t.TaskID
 }
@@ -254,6 +264,7 @@ func InitTask(platform constant.TaskPlatform, relayInfo *commonRelay.RelayInfo) 
 	} else {
 		taskID = GenerateTaskID()
 	}
+	privateData.PublicTaskID = taskID
 
 	t := &Task{
 		TaskID:      taskID,

@@ -27,3 +27,19 @@ func TestTaskIDFilterResolvesEitherID(t *testing.T) {
 	require.NoError(t, applyUpstreamTaskIDFilter(db.Model(&Log{}), "upstream_a", "").Count(&count).Error)
 	require.EqualValues(t, 2, count)
 }
+
+func TestTaskIDFilterAfterLocalTaskIDNormalization(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&Log{}))
+	logs := []Log{
+		{TaskId: "task_local", UpstreamTaskId: "task_upstream", Other: `{"is_task":true}`},
+		{TaskId: "task_local", UpstreamTaskId: "task_upstream", Other: `{"is_task":true}`},
+	}
+	require.NoError(t, db.Create(&logs).Error)
+	for _, id := range []string{"task_local", "task_upstream"} {
+		var count int64
+		require.NoError(t, applyTaskIDFilter(db.Model(&Log{}), id, "").Count(&count).Error)
+		require.EqualValues(t, 2, count, "task id %s should match every log of the task", id)
+	}
+}

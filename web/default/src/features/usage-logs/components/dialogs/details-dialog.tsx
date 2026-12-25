@@ -404,6 +404,8 @@ export function DetailsDialog(props: DetailsDialogProps) {
   const details = props.log.content ?? ''
   const other = parseLogOther(props.log.other)
   const typeConfig = getLogTypeConfig(props.log.type)
+  const taskId = props.log.task_id || other?.task_id
+  const upstreamTaskId = props.log.upstream_task_id || other?.upstream_task_id
 
   const isViolation = isViolationFeeLog(other)
   const isRefund = props.log.type === 6
@@ -527,17 +529,13 @@ export function DetailsDialog(props: DetailsDialogProps) {
                   mono
                 />
               )}
-              {other?.task_id && !isRefund && (
-                <DetailRow
-                  label={t('Task ID')}
-                  value={other.task_id}
-                  mono
-                />
+              {taskId && !isRefund && (
+                <DetailRow label={t('Task ID')} value={taskId} mono />
               )}
-              {props.isAdmin && !isRefund && other?.upstream_task_id && (
+              {props.isAdmin && !isRefund && upstreamTaskId && (
                 <DetailRow
                   label={t('Upstream Task ID')}
-                  value={other.upstream_task_id}
+                  value={upstreamTaskId}
                   mono
                 />
               )}
@@ -717,22 +715,35 @@ export function DetailsDialog(props: DetailsDialogProps) {
             )}
 
             {/* Refund details (type=6) */}
-            {isRefund && ((props.isAdmin && props.log.upstream_request_id) || (other && (other.task_id || (props.isAdmin && other.upstream_task_id) || other.reason))) && (
-              <DetailSection label={t('Refund Details')}>
-                {other?.task_id && (
-                  <DetailRow label={t('Task ID')} value={other.task_id} mono />
-                )}
-                {props.isAdmin && other?.upstream_task_id && (
-                  <DetailRow label={t('Upstream Task ID')} value={other.upstream_task_id} mono />
-                )}
-                {props.isAdmin && props.log.upstream_request_id && (
-                  <DetailRow label={t('Upstream Request ID')} value={props.log.upstream_request_id} mono />
-                )}
-                {other?.reason && (
-                  <DetailRow label={t('Reason')} value={other.reason} />
-                )}
-              </DetailSection>
-            )}
+            {isRefund &&
+              ((props.isAdmin && props.log.upstream_request_id) ||
+                (other &&
+                  (taskId ||
+                    (props.isAdmin && upstreamTaskId) ||
+                    other.reason))) && (
+                <DetailSection label={t('Refund Details')}>
+                  {taskId && (
+                    <DetailRow label={t('Task ID')} value={taskId} mono />
+                  )}
+                  {props.isAdmin && upstreamTaskId && (
+                    <DetailRow
+                      label={t('Upstream Task ID')}
+                      value={upstreamTaskId}
+                      mono
+                    />
+                  )}
+                  {props.isAdmin && props.log.upstream_request_id && (
+                    <DetailRow
+                      label={t('Upstream Request ID')}
+                      value={props.log.upstream_request_id}
+                      mono
+                    />
+                  )}
+                  {other?.reason && (
+                    <DetailRow label={t('Reason')} value={other.reason} />
+                  )}
+                </DetailSection>
+              )}
 
             {/* Top-up audit info (type=1, admin only) */}
             {showTopupAuditSection && (

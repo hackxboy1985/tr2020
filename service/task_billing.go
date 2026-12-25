@@ -68,14 +68,8 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo) {
 		}
 		other["response_body"] = TruncateBody(responseBody)
 	}
-	// 豆包官方格式在落库时会把任务号替换为上游任务号；消费流水必须使用同一口径，
-	// 否则用户拿到的任务号查不到初始消费记录。
+	// 日志里的 task_id 统一使用本地公开任务ID；上游任务ID单独保存在 upstream_task_id。
 	taskID := info.PublicTaskID
-	if c.GetBool("doubao_official_format") {
-		if upstreamTaskID, ok := other["upstream_task_id"].(string); ok && upstreamTaskID != "" {
-			taskID = upstreamTaskID
-		}
-	}
 	model.RecordConsumeLog(c, info.UserId, model.RecordConsumeLogParams{
 		ChannelId: info.ChannelId,
 		ModelName: info.OriginModelName,
@@ -215,10 +209,11 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string, final
 
 	// 4. 记录日志
 	other := taskBillingOther(task)
+	localTaskID := task.GetLocalTaskID()
 	if len(finalResponseBody) > 0 && len(finalResponseBody[0]) > 0 {
 		other["response_body"] = TruncateBody(string(finalResponseBody[0]))
 	}
-	other["task_id"] = task.TaskID
+	other["task_id"] = localTaskID
 	other["reason"] = reason
 	if upstreamTaskID := task.GetUpstreamTaskID(); upstreamTaskID != "" {
 		other["upstream_task_id"] = upstreamTaskID
@@ -236,7 +231,7 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string, final
 		TokenId:   task.PrivateData.TokenId,
 		Group:     task.Group,
 		Other:     other,
-		TaskId:    task.TaskID,
+		TaskId:    localTaskID,
 	})
 }
 
@@ -289,10 +284,11 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 		model.UpdateChannelUsedQuota(task.ChannelId, quotaDelta)
 	}
 	other := taskBillingOther(task)
+	localTaskID := task.GetLocalTaskID()
 	if len(finalResponseBody) > 0 && len(finalResponseBody[0]) > 0 {
 		other["response_body"] = TruncateBody(string(finalResponseBody[0]))
 	}
-	other["task_id"] = task.TaskID
+	other["task_id"] = localTaskID
 	other["pre_consumed_quota"] = preConsumedQuota
 	other["actual_quota"] = actualQuota
 	if upstreamTaskID := task.GetUpstreamTaskID(); upstreamTaskID != "" {
@@ -311,7 +307,7 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 		TokenId:   task.PrivateData.TokenId,
 		Group:     task.Group,
 		Other:     other,
-		TaskId:    task.TaskID,
+		TaskId:    localTaskID,
 	})
 }
 

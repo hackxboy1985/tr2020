@@ -35,12 +35,20 @@ func ExportAllTasks(c *gin.Context) {
 
 	common.SysLog(fmt.Sprintf("ExportAllTasks: found %d tasks from task table", len(tasks)))
 
-	// 收集所有任务ID，批量查询logs
-	taskIDMap := make(map[string]*model.Task)
-	taskIDs := make([]string, 0, len(tasks))
+	// 收集本地/上游任务ID，日志 task_id 两种口径都兼容。
+	logTaskKeys := make([]string, 0, len(tasks)*3)
+	keyToTaskID := make(map[string]string, len(tasks)*3)
 	for _, task := range tasks {
-		taskIDs = append(taskIDs, task.TaskID)
-		taskIDMap[task.TaskID] = task
+		for _, key := range []string{task.TaskID, task.GetLocalTaskID(), task.GetUpstreamTaskID()} {
+			if key == "" {
+				continue
+			}
+			if _, ok := keyToTaskID[key]; ok {
+				continue
+			}
+			keyToTaskID[key] = task.TaskID
+			logTaskKeys = append(logTaskKeys, key)
+		}
 	}
 
 	// 批量查询消费记录和退款记录
@@ -51,21 +59,25 @@ func ExportAllTasks(c *gin.Context) {
 	}
 
 	var taskLogSums []TaskLogSum
-	if len(taskIDs) > 0 {
+	if len(logTaskKeys) > 0 {
 		model.LOG_DB.Table("logs").
 			Select("task_id, type, SUM(quota) as quota").
-			Where("task_id IN (?) AND type IN (?, ?)", taskIDs, model.LogTypeConsume, model.LogTypeRefund).
+			Where("(task_id IN ? OR upstream_task_id IN ?) AND type IN (?, ?)", logTaskKeys, logTaskKeys, model.LogTypeConsume, model.LogTypeRefund).
 			Group("task_id, type").
 			Find(&taskLogSums)
 	}
 
-	// 构建任务日志映射: taskID -> {type -> quota}
+	// 构建任务日志映射: 任务表 task_id -> {type -> quota}
 	taskLogMap := make(map[string]map[int]int)
 	for _, logSum := range taskLogSums {
-		if taskLogMap[logSum.TaskID] == nil {
-			taskLogMap[logSum.TaskID] = make(map[int]int)
+		taskID := keyToTaskID[logSum.TaskID]
+		if taskID == "" {
+			taskID = logSum.TaskID
 		}
-		taskLogMap[logSum.TaskID][logSum.Type] = logSum.Quota
+		if taskLogMap[taskID] == nil {
+			taskLogMap[taskID] = make(map[int]int)
+		}
+		taskLogMap[taskID][logSum.Type] += logSum.Quota
 	}
 
 	// 对于预扣配额为0的任务，从 logs 表补充（早期记录，task_id 在 other 中）
@@ -129,7 +141,7 @@ func ExportAllTasks(c *gin.Context) {
 				taskLogMap[taskID] = make(map[int]int)
 			}
 			for typ, quota := range logs {
-				taskLogMap[taskID][typ] += quota  // 累加
+				taskLogMap[taskID][typ] += quota // 累加
 			}
 		}
 

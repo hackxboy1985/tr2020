@@ -46,6 +46,8 @@ export const usageLogSchema = z.object({
   other: z.string().default(''),
   request_id: z.string().default(''),
   upstream_request_id: z.string().default(''),
+  task_id: z.string().optional(),
+  upstream_task_id: z.string().optional(),
   prompt_text: z.string().optional(),
   request_body: z.string().optional(),
   response_body: z.string().optional(),

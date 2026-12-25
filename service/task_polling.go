@@ -597,7 +597,7 @@ func recordTaskCompletionLog(task *model.Task, responseBody []byte) {
 		return
 	}
 	other := taskBillingOther(task)
-	other["task_id"] = task.TaskID
+	other["task_id"] = task.GetLocalTaskID()
 	other["task_log_source"] = "polling_result"
 	if upstreamTaskID := task.GetUpstreamTaskID(); upstreamTaskID != "" {
 		other["upstream_task_id"] = upstreamTaskID
@@ -618,7 +618,7 @@ func recordTaskCompletionLog(task *model.Task, responseBody []byte) {
 		TokenId:   task.PrivateData.TokenId,
 		Group:     task.Group,
 		Other:     other,
-		TaskId:    task.TaskID,
+		TaskId:    task.GetLocalTaskID(),
 	})
 }
 

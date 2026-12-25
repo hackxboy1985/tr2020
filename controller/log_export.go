@@ -118,10 +118,10 @@ func exportLogs(c *gin.Context, isAdmin bool) {
 	// 设置表头（根据权限决定字段）
 	var headers []string
 	if isAdmin {
-		// 管理员：完整19列
-		headers = []string{"时间", "类型", "token_name", "模型", "内容", "原始quota", "平台计费_元", "分组倍率", "分组", "渠道", "渠道类型", "request_id", "prompt_tokens", "completion_tokens", "耗时_ms", "是否流式", "IP", "上游请求ID", "任务ID"}
+		// 管理员：完整20列
+		headers = []string{"时间", "类型", "token_name", "模型", "内容", "原始quota", "平台计费_元", "分组倍率", "分组", "渠道", "渠道类型", "request_id", "prompt_tokens", "completion_tokens", "耗时_ms", "是否流式", "IP", "上游请求ID", "任务ID", "上游任务ID"}
 	} else {
-		// 普通用户：16列（移除渠道、渠道类型、上游请求ID）
+		// 普通用户：16列（移除渠道、渠道类型、上游请求ID、上游任务ID）
 		headers = []string{"时间", "类型", "token_name", "模型", "内容", "原始quota", "平台计费_元", "分组倍率", "分组", "request_id", "prompt_tokens", "completion_tokens", "耗时_ms", "是否流式", "IP", "任务ID"}
 	}
 	for i, header := range headers {
@@ -146,6 +146,14 @@ func exportLogs(c *gin.Context, isAdmin bool) {
 
 		// 计算平台计费（quota / 500000）
 		platformFee := float64(log.Quota) / 500000.0
+
+		// 上游任务ID优先取独立字段；兼容仅写入 Other 的历史日志。
+		upstreamTaskID := log.UpstreamTaskId
+		if upstreamTaskID == "" {
+			if v, ok := otherData["upstream_task_id"].(string); ok {
+				upstreamTaskID = v
+			}
+		}
 
 		// 转换类型为中文
 		logTypeStr := "未知"
@@ -194,6 +202,7 @@ func exportLogs(c *gin.Context, isAdmin bool) {
 			f.SetCellValue(sheetName, fmt.Sprintf("Q%d", row), log.Ip)
 			f.SetCellValue(sheetName, fmt.Sprintf("R%d", row), log.UpstreamRequestId)
 			f.SetCellValue(sheetName, fmt.Sprintf("S%d", row), log.TaskId)
+			f.SetCellValue(sheetName, fmt.Sprintf("T%d", row), upstreamTaskID)
 		} else {
 			// 普通用户：跳过渠道、渠道类型、上游请求ID
 			f.SetCellValue(sheetName, fmt.Sprintf("J%d", row), log.RequestId)

@@ -63,7 +63,9 @@ func applyTaskIDFilter(tx *gorm.DB, taskID string, prefix string) *gorm.DB {
 		return tx
 	}
 	ids := resolveLogTaskIDs(tx.Session(&gorm.Session{NewDB: true}), taskID)
-	return tx.Where(prefix+"task_id IN ?", ids)
+	// 同时直接匹配 upstream_task_id，避免解析不到关联任务ID时漏查；
+	// 传入本地任务ID或上游任务ID都应命中同一任务的全部日志。
+	return tx.Where("("+prefix+"task_id IN ? OR "+prefix+"upstream_task_id = ?)", ids, taskID)
 }
 
 // applyUpstreamTaskIDFilter uses idx_logs_upstream_task_id when the dedicated
