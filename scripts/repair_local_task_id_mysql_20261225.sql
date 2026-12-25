@@ -7,6 +7,9 @@
 -- 建议：执行前再 mysqldump 备份 logs/tasks；备份表已存在时会报错中止（不覆盖旧备份）。
 -- ============================================================================
 
+USE `new-api`;
+DROP TEMPORARY TABLE IF EXISTS tmp_local_task_id_map;
+
 -- 1) 找出混合任务号分组并确定唯一的本地公开ID
 CREATE TEMPORARY TABLE tmp_local_task_id_map AS
 SELECT
@@ -18,11 +21,12 @@ GROUP BY upstream_task_id
 HAVING COUNT(DISTINCT task_id) > 1
    AND COUNT(DISTINCT CASE WHEN task_id LIKE 'task\_%' AND task_id <> upstream_task_id THEN task_id END) = 1;
 
--- 预览：2026-12-25 13:05 检查为 groups=20827、logs_to_update=20827（以实际结果为准）
-SELECT COUNT(*) AS groups,
-       (SELECT COUNT(*) FROM logs l JOIN tmp_local_task_id_map m
-          ON l.upstream_task_id = m.upstream_id AND l.task_id = m.upstream_id) AS logs_to_update
-FROM tmp_local_task_id_map;
+ -- 预览：2026-12-25 16:35 为 groups=20968、logs_to_update=20968（以实际结果为准）
+ -- MySQL 不允许同一条语句多次引用同一张临时表（1137 Can't reopen table），拆成两条。
+ SELECT COUNT(*) AS groups FROM tmp_local_task_id_map;
+ SELECT COUNT(*) AS logs_to_update
+ FROM logs l JOIN tmp_local_task_id_map m
+   ON l.upstream_task_id = m.upstream_id AND l.task_id = m.upstream_id;
 
 -- 2) 备份即将被修改的旧日志/任务行（在 START TRANSACTION 前执行，CREATE TABLE 会隐式提交）
 CREATE TABLE logs_taskid_bak_20261225 LIKE logs;
